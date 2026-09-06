@@ -112,7 +112,9 @@ const FarmAI = () => {
         speakText(response.content);
       }
     } catch (err) {
-      setMessages(prev => [...prev, { role: 'assistant', content: t('ai.errorMessage') }]);
+      console.error("FarmAI error:", err);
+      const errorMsg = err.message || t('ai.errorMessage');
+      setMessages(prev => [...prev, { role: 'assistant', content: `Error: ${errorMsg}. Please ensure the Edge Function is deployed and the API key is configured.` }]);
     } finally {
       setLoading(false);
     }
