@@ -7,6 +7,35 @@ export const alertService = {
    */
   getFarmerAlerts: async (farmerId) => {
     if (!farmerId) return [];
+    if (farmerId === 'demo-farmer-001') {
+      try {
+        const stored = localStorage.getItem('krishisetu_demo_alerts');
+        if (stored) return JSON.parse(stored);
+      } catch (e) {}
+      const defaultAlerts = [
+        {
+          id: 'demo-alert-1',
+          farmer_id: 'demo-farmer-001',
+          alert_type: 'weather',
+          priority: 'High',
+          message: 'Heavy rain predicted in Pune region tomorrow. Postpone any planned pesticide spray.',
+          is_read: false,
+          created_at: new Date(Date.now() - 3600000 * 3).toISOString()
+        },
+        {
+          id: 'demo-alert-2',
+          farmer_id: 'demo-farmer-001',
+          alert_type: 'market',
+          priority: 'Medium',
+          message: 'Tomato prices at Pune APMC reached ₹4,500/quintal (+8% change). Favorable sell window.',
+          is_read: false,
+          created_at: new Date(Date.now() - 3600000 * 12).toISOString()
+        }
+      ];
+      try { localStorage.setItem('krishisetu_demo_alerts', JSON.stringify(defaultAlerts)); } catch (e) {}
+      return defaultAlerts;
+    }
+
     try {
       const { data, error } = await supabase
         .from('alerts')
@@ -26,6 +55,24 @@ export const alertService = {
    * Insert a new alert for a farmer
    */
   createAlert: async (alertData) => {
+    if (alertData.farmerId === 'demo-farmer-001') {
+      const newAlert = {
+        id: 'demo-alert-' + Date.now(),
+        farmer_id: 'demo-farmer-001',
+        alert_type: alertData.alertType || alertData.alert_type || 'general',
+        priority: alertData.priority || 'Medium',
+        message: alertData.message,
+        is_read: false,
+        created_at: new Date().toISOString()
+      };
+      try {
+        const existing = JSON.parse(localStorage.getItem('krishisetu_demo_alerts') || '[]');
+        existing.unshift(newAlert);
+        localStorage.setItem('krishisetu_demo_alerts', JSON.stringify(existing));
+      } catch (e) {}
+      return newAlert;
+    }
+
     const { data, error } = await supabase
       .from('alerts')
       .insert({
@@ -46,6 +93,16 @@ export const alertService = {
    * Mark an alert as read
    */
   markAlertRead: async (alertId) => {
+    if (alertId && alertId.startsWith('demo-alert-')) {
+      try {
+        const existing = JSON.parse(localStorage.getItem('krishisetu_demo_alerts') || '[]');
+        const updated = existing.map(a => a.id === alertId ? { ...a, is_read: true } : a);
+        localStorage.setItem('krishisetu_demo_alerts', JSON.stringify(updated));
+        return updated.find(a => a.id === alertId);
+      } catch (e) {}
+      return { id: alertId, is_read: true };
+    }
+
     const { data, error } = await supabase
       .from('alerts')
       .update({ is_read: true })

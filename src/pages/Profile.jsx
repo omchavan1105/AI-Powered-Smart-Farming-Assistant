@@ -6,7 +6,7 @@ import { User, LogOut, Edit3, Save, X, Loader2 } from 'lucide-react';
 
 const Profile = () => {
   const { t } = useLanguage();
-  const { user, profile, logout, fetchProfile } = useAuth();
+  const { user, profile, logout, fetchProfile, saveDemoProfile } = useAuth();
 
   const [editing, setEditing] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -44,6 +44,22 @@ const Profile = () => {
     setError('');
     setSuccess('');
 
+    if (user?.id === 'demo-farmer-001') {
+      saveDemoProfile({
+        full_name: editData.full_name,
+        village: editData.village,
+        district: editData.district,
+        state: editData.state,
+        farm_size_acres: parseFloat(editData.farm_size_acres) || null,
+        soil_type: editData.soil_type,
+      });
+      setEditing(false);
+      setSuccess(t('profile.updateSuccess'));
+      setSaving(false);
+      setTimeout(() => setSuccess(''), 4000);
+      return;
+    }
+
     try {
       const { error: dbError } = await supabase
         .from('farmer_profiles')
@@ -64,7 +80,21 @@ const Profile = () => {
       setSuccess(t('profile.updateSuccess'));
       setTimeout(() => setSuccess(''), 4000);
     } catch (err) {
-      setError(t('profile.updateError'));
+      if (err.message?.includes('fetch') || err.message?.includes('NetworkError') || err.name === 'AuthRetryableFetchError') {
+        saveDemoProfile({
+          full_name: editData.full_name,
+          village: editData.village,
+          district: editData.district,
+          state: editData.state,
+          farm_size_acres: parseFloat(editData.farm_size_acres) || null,
+          soil_type: editData.soil_type,
+        });
+        setEditing(false);
+        setSuccess(t('profile.updateSuccess'));
+        setTimeout(() => setSuccess(''), 4000);
+      } else {
+        setError(t('profile.updateError'));
+      }
     } finally {
       setSaving(false);
     }

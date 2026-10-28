@@ -1,4 +1,8 @@
 import os
+import sys
+from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
 from typing import Optional
 from fastapi import FastAPI, File, UploadFile, Query, Form, HTTPException, status
 from fastapi.middleware.cors import CORSMiddleware

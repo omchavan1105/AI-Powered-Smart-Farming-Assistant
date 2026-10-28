@@ -28,6 +28,10 @@ export const hi = {
   "auth.successSignup": "खाता सफलतापूर्वक बनाया गया!",
   "auth.successCheckEmail": "खाता बनाया गया! कृपया पुष्टि के लिए अपना ईमेल देखें।",
   "auth.signOut": "साइन आउट",
+  "auth.demoLogin": "त्वरित डेमो लॉगिन (तुरंत उपयोग)",
+  "auth.demoSubtitle": "नमूना किसान डेटा के साथ सभी सुविधाओं का तुरंत परीक्षण करें",
+  "auth.orDivider": "या",
+  "auth.dbOffline": "क्लाउड डेटाबेस अनुपलब्ध है। आप तुरंत डेमो किसान के रूप में आगे बढ़ सकते हैं।",
 
   // Profile Setup
   "profile.setup": "किसान प्रोफ़ाइल सेटअप",

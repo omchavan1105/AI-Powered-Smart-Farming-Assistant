@@ -28,6 +28,10 @@ export const en = {
   "auth.successSignup": "Account created successfully!",
   "auth.successCheckEmail": "Account created! Please check your email to confirm.",
   "auth.signOut": "Sign Out",
+  "auth.demoLogin": "Quick Demo Login (Instant Access)",
+  "auth.demoSubtitle": "Explore all features instantly with sample farmer data",
+  "auth.orDivider": "OR",
+  "auth.dbOffline": "Database connection is unavailable (Supabase project offline). You can continue as a Demo Farmer to access all features immediately.",
 
   // Profile Setup
   "profile.setup": "Farmer Profile Setup",

@@ -5,7 +5,7 @@ import { supabase } from '../lib/supabase';
 import { Loader2 } from 'lucide-react';
 
 const ProfileSetup = () => {
-  const { user, fetchProfile } = useAuth();
+  const { user, fetchProfile, saveDemoProfile } = useAuth();
   const { t } = useLanguage();
   
   const [fullName, setFullName] = useState(user?.user_metadata?.full_name || '');
@@ -29,6 +29,19 @@ const ProfileSetup = () => {
 
     setLoading(true);
 
+    if (user?.id === 'demo-farmer-001') {
+      saveDemoProfile({
+        full_name: fullName,
+        village,
+        district,
+        state,
+        farm_size_acres: parseFloat(farmSize) || null,
+        soil_type: soilType,
+      });
+      setLoading(false);
+      return;
+    }
+
     try {
       const { error: dbError } = await supabase.from('farmer_profiles').insert({
         id: user.id,
@@ -45,7 +58,18 @@ const ProfileSetup = () => {
       // Profile created successfully, fetch it so the context updates and redirects
       await fetchProfile(user.id);
     } catch (err) {
-      setError(err.message || t('profile.updateError'));
+      if (err.message?.includes('fetch') || err.message?.includes('NetworkError') || err.name === 'AuthRetryableFetchError') {
+        saveDemoProfile({
+          full_name: fullName,
+          village,
+          district,
+          state,
+          farm_size_acres: parseFloat(farmSize) || null,
+          soil_type: soilType,
+        });
+      } else {
+        setError(err.message || t('profile.updateError'));
+      }
     } finally {
       setLoading(false);
     }

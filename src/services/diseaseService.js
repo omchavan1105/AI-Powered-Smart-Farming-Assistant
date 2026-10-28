@@ -60,28 +60,55 @@ export const diseaseService = {
       };
     }
 
-    // Persist detection record and auto-trigger Alert to Supabase
+    // Persist detection record and auto-trigger Alert to Supabase / Local storage
     if (farmerId && prediction && !prediction.isUncertain) {
-      try {
-        await supabase.from('disease_detections').insert({
+      if (farmerId === 'demo-farmer-001') {
+        const demoRecord = {
+          id: 'demo-dis-' + Date.now(),
           farmer_id: farmerId,
           detected_disease: prediction.disease,
+          crop: prediction.crop || cropName,
           confidence_score: prediction.confidence,
           severity: prediction.severity,
-          recommended_action: prediction.recommendedAction
-        });
+          recommended_action: prediction.recommendedAction,
+          detected_at: new Date().toISOString()
+        };
+        try {
+          const existing = JSON.parse(localStorage.getItem('krishisetu_demo_diseases') || '[]');
+          existing.unshift(demoRecord);
+          localStorage.setItem('krishisetu_demo_diseases', JSON.stringify(existing));
+        } catch (e) {}
 
-        // If active disease identified (not healthy), auto-generate high/medium priority alert
         if (prediction.disease !== 'Healthy Plant') {
           await alertService.createAlert({
             farmerId,
             alertType: 'pest',
             priority: prediction.severity === 'High' ? 'High' : 'Medium',
             message: `Disease Diagnosed: ${prediction.disease} in ${prediction.crop || cropName}. Confidence: ${prediction.confidence}%. Action: ${prediction.recommendedAction}`
-          }).catch(alertErr => console.warn("Could not auto-insert alert:", alertErr));
+          }).catch(() => {});
         }
-      } catch (dbErr) {
-        console.warn("Could not persist disease detection record to Supabase:", dbErr);
+      } else {
+        try {
+          await supabase.from('disease_detections').insert({
+            farmer_id: farmerId,
+            detected_disease: prediction.disease,
+            confidence_score: prediction.confidence,
+            severity: prediction.severity,
+            recommended_action: prediction.recommendedAction
+          });
+
+          // If active disease identified (not healthy), auto-generate high/medium priority alert
+          if (prediction.disease !== 'Healthy Plant') {
+            await alertService.createAlert({
+              farmerId,
+              alertType: 'pest',
+              priority: prediction.severity === 'High' ? 'High' : 'Medium',
+              message: `Disease Diagnosed: ${prediction.disease} in ${prediction.crop || cropName}. Confidence: ${prediction.confidence}%. Action: ${prediction.recommendedAction}`
+            }).catch(alertErr => console.warn("Could not auto-insert alert:", alertErr));
+          }
+        } catch (dbErr) {
+          console.warn("Could not persist disease detection record to Supabase:", dbErr);
+        }
       }
     }
 
@@ -91,6 +118,25 @@ export const diseaseService = {
   // Query detection history for a farmer
   getDiseaseHistory: async (farmerId) => {
     if (!farmerId) return [];
+    if (farmerId === 'demo-farmer-001') {
+      try {
+        const stored = localStorage.getItem('krishisetu_demo_diseases');
+        if (stored) return JSON.parse(stored);
+      } catch (e) {}
+      return [
+        {
+          id: 'demo-dis-1',
+          farmer_id: 'demo-farmer-001',
+          detected_disease: 'Early Blight',
+          crop: 'Tomato',
+          confidence_score: 94.2,
+          severity: 'Moderate',
+          recommended_action: 'Apply copper-based fungicide (Mancozeb 75% WP @ 2g/L water) in early morning.',
+          detected_at: new Date(Date.now() - 86400000 * 2).toISOString()
+        }
+      ];
+    }
+
     try {
       const { data, error } = await supabase
         .from('disease_detections')
