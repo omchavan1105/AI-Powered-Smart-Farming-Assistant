@@ -91,7 +91,7 @@ graph TD
 * **Styling:** Custom Vanilla CSS Design System (`src/styles.css`) + reusable UI component library (`src/components/ui/`) with mobile-first responsive layout.
 * **Backend & Database:** Supabase (PostgreSQL 15, Supabase Auth, Row-Level Security, Deno Edge Functions).
 * **AI / ML Microservice:** Python 3.11, FastAPI, Uvicorn, TensorFlow (MobileNetV2), Scikit-learn (fallback), NumPy, Pillow, Joblib.
-* **External Integrations:** OpenWeatherMap (via Supabase `weather_api` Edge Function), OpenAI (via Supabase `farm_ai_chat` Edge Function), WhatsApp deep-linking, Official Indian Government Welfare Portals.
+* **External Integrations:** OpenWeatherMap (via Supabase `weather_api` Edge Function), Google Gemini (`gemini-3.8-flash` via Supabase `farm_ai_chat` Edge Function), WhatsApp deep-linking, Official Indian Government Welfare Portals.
 
 ---
 
@@ -133,7 +133,7 @@ VITE_AI_SERVICE_URL=http://localhost:8000
 
 # Edge Function Secrets (Set on Supabase Dashboard / CLI)
 # OPENWEATHER_API_KEY=your_openweather_key
-# OPENAI_API_KEY=your_openai_key
+# GEMINI_API_KEY=your_gemini_api_key
 ```
 
 ---
@@ -226,7 +226,7 @@ npm run build
 * **Weather**: Calls Supabase Edge Function `weather_api` (OpenWeatherMap). Requires `OPENWEATHER_API_KEY` set in Supabase Edge Function Secrets; surfaces an honest unavailable state if unconfigured or offline.
 * **Market Prices**: Queries the Supabase `market_prices` table and falls back to 7 static baseline APMC records (`isDemo: true`, clearly labeled as sample/baseline) if the table is empty or unreachable. No live external Agmarknet/data.gov.in API is connected yet.
 * **Yield & Cost Estimator**: Uses deterministic regional ICAR benchmark averages ($\text{Acreage} \times \text{BenchmarkYield} \times \text{Rate}$) rather than a trained ML regression model.
-* **FarmAI Assistant**: Calls Supabase Edge Function `farm_ai_chat` (requires authenticated JWT session and `OPENAI_API_KEY` in Supabase Secrets); surfaces an error message when unavailable.
+* **FarmAI Assistant**: Calls Supabase Edge Function `farm_ai_chat` (requires authenticated JWT session and `GEMINI_API_KEY` in Supabase Secrets); surfaces an error message when unavailable.
 * **Not Implemented in Current Scope**: 7/12 (Satbara) document OCR / land valuation and application-layer AES-256-GCM field encryption are not implemented (transport and data isolation rely on HTTPS/TLS, Supabase Auth JWTs, and PostgreSQL RLS).
 
 ---

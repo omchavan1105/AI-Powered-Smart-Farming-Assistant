@@ -81,16 +81,23 @@ serve(async (req) => {
       }
     }
 
-    // Prepare message history
+    // Prepare message history (Gemini uses 'user' and 'model' roles)
     const formattedHistory = history.map((msg: any) => ({
-      role: msg.role === 'user' ? 'user' : 'assistant',
-      content: msg.content
+      role: msg.role === 'user' ? 'user' : 'model',
+      parts: [{ text: msg.content }]
     }));
 
-    // 3. Prepare OpenAI Request
+    const languageNameMap: Record<string, string> = {
+      en: 'English',
+      hi: 'Hindi (हिंदी)',
+      mr: 'Marathi (मराठी)'
+    };
+    const targetLanguage = languageNameMap[(language || 'en').toLowerCase()] || language || 'English';
+
+    // 3. Prepare Gemini API Request
     const systemPrompt = `You are FarmAI, an expert agricultural assistant for farmers in India.
 Your goal is to provide accurate, easy-to-understand, and practical farming advice.
-Crucially, you MUST respond in the following language: ${language || 'English'}.
+Crucially, you MUST respond in the following language: ${targetLanguage}.
 Do not pretend to know specific local live weather or live market prices if not explicitly provided in the context; just state that you don't have access to live data if asked, or refer them to the local mandi or weather reports.
 Always recommend consulting local agricultural experts for critical disease or chemical applications.
 Do not invent dosage or statistics.
@@ -98,38 +105,52 @@ Do not invent dosage or statistics.
 Current Farmer Context:
 ${contextString}`;
 
-    const openAiApiKey = Deno.env.get('OPENAI_API_KEY');
-    if (!openAiApiKey) {
-      throw new Error("OPENAI_API_KEY is not configured in Supabase Edge Function Secrets.");
+    const geminiApiKey = Deno.env.get('GEMINI_API_KEY');
+    if (!geminiApiKey) {
+      throw new Error("GEMINI_API_KEY is not configured in Supabase Edge Function Secrets.");
     }
 
-    const messages = [
-      { role: 'system', content: systemPrompt },
+    const geminiModel = 'gemini-3.8-flash';
+    const contents = [
       ...formattedHistory,
-      { role: 'user', content: message }
+      { role: 'user', parts: [{ text: message }] }
     ];
 
-    const openAiResponse = await fetch('https://api.openai.com/v1/chat/completions', {
-      method: 'POST',
-      headers: {
-        'Authorization': `Bearer ${openAiApiKey}`,
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
-        model: 'gpt-4o-mini',
-        messages: messages,
-        temperature: 0.7,
-        max_tokens: 500,
-      }),
-    });
+    const geminiResponse = await fetch(
+      `https://generativelanguage.googleapis.com/v1beta/models/${geminiModel}:generateContent`,
+      {
+        method: 'POST',
+        headers: {
+          'x-goog-api-key': geminiApiKey,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          systemInstruction: {
+            parts: [{ text: systemPrompt }]
+          },
+          contents,
+          generationConfig: {
+            maxOutputTokens: 1500,
+          },
+        }),
+      }
+    );
 
-    const aiData = await openAiResponse.json();
-    
-    if (aiData.error) {
-      throw new Error(aiData.error.message);
+    const aiData = await geminiResponse.json();
+
+    if (!geminiResponse.ok || aiData.error) {
+      throw new Error(aiData.error?.message || `Gemini API error (${geminiResponse.status})`);
     }
 
-    const aiReply = aiData.choices[0].message.content;
+    const aiReply = aiData?.candidates?.[0]?.content?.parts
+      ?.map((p: any) => p.text)
+      .filter(Boolean)
+      .join('')
+      ?.trim();
+
+    if (!aiReply) {
+      throw new Error("Gemini API returned an empty response.");
+    }
 
     // 4. Save to Database (ai_messages)
     // Save User Message

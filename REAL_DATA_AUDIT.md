@@ -16,9 +16,9 @@
 - **File**: `src/services/diseaseService.js`, `ai-service/prediction/disease_classifier.py`, `src/pages/DiseaseDetection.jsx`
 - **Status**: Connects to FastAPI MobileNetV2 (`disease_model.h5`), enforces `CONFIDENCE_THRESHOLD = 0.60` (returns `is_uncertain: true` below 60%), preserves `rawClass` for treatment matching, and returns an honest `AI Service Unavailable` state (no fake diagnosis) when offline.
 
-## 5. FarmAI Assistant — RESOLVED IN CODE (Requires Live Edge Function Secret)
+## 5. FarmAI Assistant — RESOLVED IN CODE (Requires `GEMINI_API_KEY` Secret)
 - **File**: `src/services/aiService.js`, `supabase/functions/farm_ai_chat/index.ts`
-- **Status**: Hardcoded mock `AGRI_KNOWLEDGE_BASE` removed. Calls `farm_ai_chat` Edge Function with farmer DB context and surfaces errors on failure. Requires `OPENAI_API_KEY` deployed in Supabase Secrets.
+- **Status**: Hardcoded mock `AGRI_KNOWLEDGE_BASE` removed. Calls `farm_ai_chat` Edge Function (Google Gemini `gemini-3.8-flash`) with farmer DB context and surfaces errors on failure. Requires `GEMINI_API_KEY` deployed in Supabase Secrets.
 
 ## 6. Yield & Profit Estimator — RULE-BASED ICAR BENCHMARKS
 - **File**: `src/services/yieldService.js`, `src/pages/YieldPrediction.jsx`
