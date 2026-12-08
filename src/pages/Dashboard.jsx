@@ -27,6 +27,7 @@ const Dashboard = () => {
   const [weather, setWeather] = useState(null);
   const [forecast, setForecast] = useState([]);
   const [weatherLoading, setWeatherLoading] = useState(true);
+  const [weatherError, setWeatherError] = useState(false);
   const [crops, setCrops] = useState([]);
   const [soil, setSoil] = useState(null);
   const [marketPrice, setMarketPrice] = useState(null);
@@ -36,52 +37,73 @@ const Dashboard = () => {
   useEffect(() => {
     const loadDashboardData = async () => {
       setWeatherLoading(true);
-      try {
-        const location = profile?.village || profile?.district || 'Pune';
-        const [weatherData, forecastData] = await Promise.all([
-          weatherService.getCurrentWeather(location),
-          weatherService.getForecast(location)
-        ]);
-        setWeather(weatherData);
-        setForecast(forecastData || []);
+      setWeatherError(false);
+      const location = profile?.village || profile?.district || 'Pune';
 
-        if (user) {
-          // Fetch farmer crops
-          const userCrops = await cropService.getFarmerCrops(user.id);
-          setCrops(userCrops || []);
-
-          // Fetch latest soil record
-          const latestSoil = await soilService.getLatestSoilRecord(user.id);
-          setSoil(latestSoil);
-
-          // Fetch latest disease diagnosis record
-          const diseaseHistory = await diseaseService.getDiseaseHistory(user.id);
-          if (diseaseHistory && diseaseHistory.length > 0) {
-            const latest = diseaseHistory[0];
-            setRecentDisease({
-              disease: latest.detected_disease,
-              confidence: latest.confidence_score,
-              severity: latest.severity,
-              recommendedAction: latest.recommended_action
-            });
-          }
-
-          // Fetch alerts
-          const userAlerts = await alertService.getFarmerAlerts(user.id);
-          setAlerts(userAlerts || []);
-
-          // Fetch market prices for active crop
-          const cropName = (userCrops && userCrops.length > 0) ? userCrops[0].crop_name : (profile?.current_crop || 'Tomato');
-          const prices = await marketService.getMarketPrices(cropName);
-          if (prices && prices.length > 0) {
-            setMarketPrice(prices[0]);
-          }
+      // Fetch each telemetry stream independently so one offline API never blocks the rest
+      const weatherTask = Promise.allSettled([
+        weatherService.getCurrentWeather(location),
+        weatherService.getForecast(location)
+      ]).then(([curRes, foreRes]) => {
+        if (curRes.status === 'fulfilled') {
+          setWeather(curRes.value);
+        } else {
+          setWeather(null);
+          setWeatherError(true);
+          console.warn('Dashboard weather unavailable:', curRes.reason?.message || curRes.reason);
         }
-      } catch (err) {
-        console.error('Dashboard data load error:', err);
-      } finally {
-        setWeatherLoading(false);
-      }
+
+        if (foreRes.status === 'fulfilled') {
+          setForecast(foreRes.value || []);
+        } else {
+          setForecast([]);
+        }
+      });
+
+      const userTasks = user
+        ? (async () => {
+            const [cropsRes, soilRes, diseaseRes, alertsRes] = await Promise.allSettled([
+              cropService.getFarmerCrops(user.id),
+              soilService.getLatestSoilRecord(user.id),
+              diseaseService.getDiseaseHistory(user.id),
+              alertService.getFarmerAlerts(user.id)
+            ]);
+
+            const userCrops = cropsRes.status === 'fulfilled' ? (cropsRes.value || []) : [];
+            setCrops(userCrops);
+
+            if (soilRes.status === 'fulfilled') {
+              setSoil(soilRes.value);
+            }
+
+            if (diseaseRes.status === 'fulfilled' && diseaseRes.value?.length > 0) {
+              const latest = diseaseRes.value[0];
+              setRecentDisease({
+                disease: latest.detected_disease,
+                confidence: latest.confidence_score,
+                severity: latest.severity,
+                recommendedAction: latest.recommended_action
+              });
+            }
+
+            if (alertsRes.status === 'fulfilled') {
+              setAlerts(alertsRes.value || []);
+            }
+
+            const cropName = userCrops.length > 0 ? userCrops[0].crop_name : (profile?.current_crop || 'Tomato');
+            try {
+              const prices = await marketService.getMarketPrices(cropName);
+              if (prices && prices.length > 0) {
+                setMarketPrice(prices[0]);
+              }
+            } catch (marketErr) {
+              console.warn('Dashboard market price fetch failed:', marketErr);
+            }
+          })()
+        : Promise.resolve();
+
+      await Promise.allSettled([weatherTask, userTasks]);
+      setWeatherLoading(false);
     };
     loadDashboardData();
   }, [user, profile]);
@@ -124,11 +146,15 @@ const Dashboard = () => {
           subtitle={
             <span style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
               <MapPin size={16} /> {profile?.village || '—'}, {profile?.district || '—'}
-              {weather && (
+              {weather ? (
                 <span style={{ marginLeft: '6px' }}>
                   <DataBadge type={weather.isDemo ? 'sample' : 'live'} customLabel={weather.isDemo ? 'Sample Weather' : 'Live Weather'} />
                 </span>
-              )}
+              ) : (!weatherLoading && weatherError) ? (
+                <span style={{ marginLeft: '6px' }}>
+                  <DataBadge type="missing" customLabel="Weather Unavailable" />
+                </span>
+              ) : null}
             </span>
           }
           style={{ marginBottom: 0 }}
@@ -178,10 +204,10 @@ const Dashboard = () => {
           iconColor="#86198f"
           label={t('dashboard.soilHealth')}
           value={soil ? `pH ${soil.ph_level}` : null}
-          subtitle={soil ? `Moisture: ${soil.moisture_level}%` : 'Tap to log soil test'}
+          subtitle={soil ? `Moisture: ${soil.moisture_level}%` : t('dashboard.tapLogSoil')}
           subtitleColor={soil ? '#86198f' : '#9ca3af'}
           isUnavailable={!soil}
-          unavailableText="No soil test logged"
+          unavailableText={t('dashboard.noSoilLogged')}
           onClick={() => navigate('/soil-analysis')}
         />
 
@@ -192,8 +218,8 @@ const Dashboard = () => {
           iconColor="#b45309"
           label={t('dashboard.mandiPrice')}
           value={marketPrice ? `₹${marketPrice.currentPrice}/Q` : null}
-          subtitle={marketPrice ? `${marketPrice.market} (${marketPrice.crop})` : null}
-          subtitleColor="#b45309"
+          subtitle={marketPrice ? `${marketPrice.market} (${marketPrice.crop})${marketPrice.isDemo ? ' • Sample Baseline' : ''}` : null}
+          subtitleColor={marketPrice?.isDemo ? '#92400e' : '#b45309'}
           isUnavailable={!marketPrice}
           unavailableText={t('dashboard.dataUnavailable')}
           onClick={() => navigate('/market-prices')}
@@ -212,7 +238,7 @@ const Dashboard = () => {
       {/* 5. Quick Farmer Action Shortcuts */}
       <div style={{ marginTop: '30px' }}>
         <h3 style={{ margin: '0 0 14px 0', fontSize: '18px', color: '#166534', fontFamily: "'Manrope', sans-serif" }}>
-          Quick Farmer Tools
+          {t('dashboard.quickTools')}
         </h3>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '15px' }}>
           <button
@@ -234,7 +260,7 @@ const Dashboard = () => {
               <div style={{ background: '#e7f5e9', color: '#166534', padding: '8px', borderRadius: '8px' }}>
                 <ScanSearch size={20} />
               </div>
-              <span style={{ fontWeight: 600, color: '#17351f', fontSize: '14px' }}>Scan Leaf Health</span>
+              <span style={{ fontWeight: 600, color: '#17351f', fontSize: '14px' }}>{t('dashboard.scanLeaf')}</span>
             </div>
             <ArrowRight size={16} color="#627168" />
           </button>
@@ -258,7 +284,7 @@ const Dashboard = () => {
               <div style={{ background: '#fdf4ff', color: '#86198f', padding: '8px', borderRadius: '8px' }}>
                 <TestTube size={20} />
               </div>
-              <span style={{ fontWeight: 600, color: '#17351f', fontSize: '14px' }}>Log Soil Test</span>
+              <span style={{ fontWeight: 600, color: '#17351f', fontSize: '14px' }}>{t('dashboard.logSoil')}</span>
             </div>
             <ArrowRight size={16} color="#627168" />
           </button>
@@ -282,7 +308,7 @@ const Dashboard = () => {
               <div style={{ background: '#e0f2fe', color: '#0369a1', padding: '8px', borderRadius: '8px' }}>
                 <Bot size={20} />
               </div>
-              <span style={{ fontWeight: 600, color: '#17351f', fontSize: '14px' }}>Ask FarmAI</span>
+              <span style={{ fontWeight: 600, color: '#17351f', fontSize: '14px' }}>{t('ai.askFarmAI')}</span>
             </div>
             <ArrowRight size={16} color="#627168" />
           </button>

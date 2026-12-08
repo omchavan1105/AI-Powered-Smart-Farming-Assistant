@@ -72,7 +72,7 @@ const ActionPlan7Day = ({ plan = [] }) => {
                       {item.activity}
                     </p>
                     <span style={{ fontSize: '12px', color: '#627168' }}>
-                      {item.dateFormatted} • {item.weather.temp}°C, {item.weather.rainProb}% Rain
+                      {item.dateFormatted} • {item.weather ? `${item.weather.temp}°C, ${item.weather.rainProb}% Rain` : 'Weather forecast unavailable'}
                     </span>
                   </div>
                 </div>

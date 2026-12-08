@@ -9,7 +9,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 
 from preprocessing.image_processor import ImagePreprocessingError
-from prediction.disease_classifier import classify_crop_disease, CONFIDENCE_THRESHOLD
+from prediction.disease_classifier import classify_crop_disease, get_model, CONFIDENCE_THRESHOLD
 
 app = FastAPI(
     title="KrishiSetu AI/ML Microservice",
@@ -46,12 +46,22 @@ class RiskAssessmentRequest(BaseModel):
 
 @app.get("/health", tags=["System"])
 async def health_check():
-    """Returns service health status."""
+    """Returns real service and model load status."""
+    model_loaded = False
+    model_type = None
+    try:
+        model = get_model()
+        model_loaded = model is not None and model.pipeline is not None
+        model_type = getattr(model, "model_type", None)
+    except Exception:
+        model_loaded = False
+
     return {
-        "status": "ok",
+        "status": "ok" if model_loaded else "degraded",
         "service": "KrishiSetu AI/ML Engine",
         "version": "1.0.0",
-        "model_loaded": True,
+        "model_loaded": model_loaded,
+        "model_type": model_type,
         "confidence_threshold": CONFIDENCE_THRESHOLD
     }
 

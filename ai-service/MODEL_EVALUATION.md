@@ -92,5 +92,5 @@ Tomato___Bacterial_Spot     0.9791    0.9929    0.9860       425
 
 ## 4. Confidence Calibration & Low-Confidence Handling
 
-* **Definitive Diagnosis Threshold:** Confidence >= 50.0%.
-* **Low Confidence Safety Policy:** If top softmax probability is < 50.0%, the microservice returns is_uncertain: true and prompts the farmer to take a clearer, well-lit close-up or consult their nearest Krishi Vigyan Kendra (KVK) officer for laboratory leaf assay.
+* **Definitive Diagnosis Threshold:** Confidence >= 60.0% (`CONFIDENCE_THRESHOLD = 0.60` in `prediction/disease_classifier.py`).
+* **Low Confidence Safety Policy:** If top softmax probability is < 60.0%, the microservice returns `is_uncertain: true` and prompts the farmer to take a clearer, well-lit close-up or consult their nearest Krishi Vigyan Kendra (KVK) officer for laboratory leaf assay.

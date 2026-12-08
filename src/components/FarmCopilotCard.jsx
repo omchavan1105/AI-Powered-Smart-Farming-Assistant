@@ -6,26 +6,12 @@ import { Bot, Volume2, ShieldAlert, CheckCircle2, AlertTriangle, ArrowRight, Spa
  * FarmCopilotCard — Primary hero card on Dashboard answering "What should I do today?"
  */
 const FarmCopilotCard = ({ copilotData, onNavigate, language = 'en' }) => {
-  if (!copilotData) return null;
-
-  const {
-    riskLevel,
-    primaryAction,
-    reason,
-    cropName,
-    dataUsed = [],
-    missingData = [],
-    hasSufficientData
-  } = copilotData;
-
-  const riskVariant = {
-    High: 'danger',
-    Moderate: 'warning',
-    Low: 'success'
-  }[riskLevel] || 'info';
+  const cropName = copilotData?.cropName || 'General Farm';
+  const primaryAction = copilotData?.primaryAction || '';
+  const reason = copilotData?.reason || '';
 
   const handleSpeak = useCallback(() => {
-    if (!window.speechSynthesis) return;
+    if (!window.speechSynthesis || !primaryAction) return;
     window.speechSynthesis.cancel();
 
     const textToRead = `Today's Farm Action for ${cropName}: ${primaryAction}. ${reason}`;
@@ -51,6 +37,20 @@ const FarmCopilotCard = ({ copilotData, onNavigate, language = 'en' }) => {
       window.speechSynthesis.speak(utterance);
     } catch {}
   }, [cropName, primaryAction, reason, language]);
+
+  if (!copilotData) return null;
+
+  const {
+    riskLevel,
+    dataUsed = [],
+    missingData = []
+  } = copilotData;
+
+  const riskVariant = {
+    High: 'danger',
+    Moderate: 'warning',
+    Low: 'success'
+  }[riskLevel] || 'info';
 
   return (
     <Card white resting style={{ marginBottom: '30px', border: '1px solid #bbf7d0', background: 'linear-gradient(180deg, #ffffff 0%, #f7fbf8 100%)' }}>

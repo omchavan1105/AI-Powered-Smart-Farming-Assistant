@@ -24,13 +24,17 @@ const Alerts = () => {
         dbAlerts = await alertService.getFarmerAlerts(user.id);
       }
 
-      // Fetch live contextual data to generate real-time alerts
+      // Fetch live contextual data independently so one unavailable service doesn't drop other alerts
       const location = profile?.village || profile?.district || 'Pune';
-      const [weatherData, marketData, soilData] = await Promise.all([
+      const [weatherRes, marketRes, soilRes] = await Promise.allSettled([
         weatherService.getCurrentWeather(location),
         marketService.getMarketPrices(profile?.current_crop || ''),
-        user ? soilService.getLatestSoilRecord(user.id) : null
+        user ? soilService.getLatestSoilRecord(user.id) : Promise.resolve(null)
       ]);
+
+      const weatherData = weatherRes.status === 'fulfilled' ? weatherRes.value : null;
+      const marketData = marketRes.status === 'fulfilled' ? marketRes.value : [];
+      const soilData = soilRes.status === 'fulfilled' ? soilRes.value : null;
 
       const dynamicAlerts = alertService.generateLiveAlerts({
         weatherData,

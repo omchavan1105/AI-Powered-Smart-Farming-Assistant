@@ -67,6 +67,11 @@ export const mr = {
   "dashboard.dataUnavailable": "डेटा उपलब्ध नाही",
   "dashboard.riskScore": "धोका स्कोर",
   "dashboard.cropHealth": "पीक आरोग्य",
+  "dashboard.quickTools": "झटपट शेतकरी साधने",
+  "dashboard.scanLeaf": "पानांचे आरोग्य तपासा",
+  "dashboard.logSoil": "माती परीक्षण नोंदवा",
+  "dashboard.noSoilLogged": "माती परीक्षण नोंदवलेले नाही",
+  "dashboard.tapLogSoil": "माती परीक्षण नोंदवण्यासाठी टॅप करा",
   
   "sidebar.dashboard": "डॅशबोर्ड",
   "sidebar.myFarm": "माझे शेत",

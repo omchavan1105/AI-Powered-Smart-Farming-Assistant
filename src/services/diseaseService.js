@@ -30,6 +30,7 @@ export const diseaseService = {
         const data = await response.json();
         prediction = {
           disease: data.disease,
+          rawClass: data.raw_class || null,
           confidence: data.confidence,
           crop: data.crop,
           severity: data.severity,

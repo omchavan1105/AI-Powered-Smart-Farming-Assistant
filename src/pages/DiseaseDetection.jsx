@@ -74,14 +74,16 @@ const DiseaseDetection = () => {
       setResult(res);
       if (res) setIsAiOnline(res.isRealAI);
 
-      // Generate Fusion Advisory after successful detection
+      // Generate Fusion Advisory only when real AI inference succeeded
       if (res && res.isRealAI) {
         try {
           const location = profile?.village || profile?.district || 'Pune';
-          const [forecast, currentWeather] = await Promise.all([
+          const [forecastRes, currentWeatherRes] = await Promise.allSettled([
             weatherService.getForecast(location),
             weatherService.getCurrentWeather(location)
           ]);
+          const forecast = forecastRes.status === 'fulfilled' ? forecastRes.value : null;
+          const currentWeather = currentWeatherRes.status === 'fulfilled' ? currentWeatherRes.value : null;
 
           // Build a basic market trend object for the detected crop
           let marketTrend = null;
@@ -100,9 +102,7 @@ const DiseaseDetection = () => {
           setFusionAdvisory(null);
         }
       } else {
-        // For offline/demo results, still generate advisory with limited data
-        const advisory = generateFusionAdvisory(res, null, null);
-        setFusionAdvisory(advisory);
+        setFusionAdvisory(null);
       }
     } catch (err) {
       setError(t('disease.errorAnalysis'));
@@ -138,11 +138,11 @@ const DiseaseDetection = () => {
         <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
           {isAiOnline === false || (result && !result.isRealAI) ? (
             <Badge variant="warning" small icon={<Info size={12} />}>
-              Offline / Demo Mode
+              AI Service Offline
             </Badge>
           ) : (
             <Badge variant="success" small icon={<CheckCircle size={12} />}>
-              PlantVillage Real AI (95.1% Acc)
+              PlantVillage Real AI (MobileNetV2)
             </Badge>
           )}
           {history.length > 0 && (

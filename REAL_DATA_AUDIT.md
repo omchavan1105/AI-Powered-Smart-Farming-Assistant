@@ -1,39 +1,32 @@
-# Real Data Audit Report
+# Real Data Audit Report (Updated)
 
-## 1. Weather Module
-- **File**: `src/services/weatherService.js`
-- **Issue**: Contains `DEMO_CURRENT_WEATHER` and `DEMO_FORECAST`. If the Edge Function fails or the API key is missing, it silently returns this mock data to the UI with an `isDemo: true` flag.
-- **Action Needed**: Remove demo weather data. Return an error state. UI must handle this and show "Live weather data unavailable."
+## 1. Weather Module — RESOLVED IN CODE (Requires Live Edge Function Secret)
+- **File**: `src/services/weatherService.js`, `supabase/functions/weather_api/index.ts`
+- **Status**: `DEMO_CURRENT_WEATHER` / `DEMO_FORECAST` removed. Service calls Supabase `weather_api` (OpenWeatherMap) and throws classified errors on failure; UI displays honest unavailable states. Requires `OPENWEATHER_API_KEY` deployed in Supabase Secrets.
 
-## 2. Market / Mandi Prices
+## 2. Market / Mandi Prices — BASELINE FALLBACK REMAINS
 - **File**: `src/services/marketService.js`
-- **Issue**: Contains a hardcoded array of `isDemo: true` fallback market data (7 baseline APMC snapshot items).
-- **Action Needed**: Remove hardcoded market prices. Implement an Edge Function to fetch real data from a reliable API (like Agmarknet/Data.gov.in open API) and display "Live market data unavailable" on failure. 
+- **Status**: Queries Supabase `market_prices` table first (`isDemo: false`). If the table is empty or unreachable, falls back to 7 `BASELINE_MARKET_PRICES` clearly flagged `isDemo: true` and badged as Sample/Demo data in the UI. Live external mandi API (e.g., Agmarknet/data.gov.in) is not integrated yet.
 
-## 3. Crop Intelligence
+## 3. Crop Intelligence — STATIC CATALOG
 - **File**: `src/services/cropService.js`
-- **Issue**: Implements a "Static catalog fallback for crop specifications". The knowledge is hardcoded strings.
-- **Action Needed**: Design a structured data layer (in Supabase or dedicated knowledge JSON) that contains authoritative crop information (ICAR-based) and remove demo descriptions.
+- **Status**: Uses a curated agronomic crop specification catalog alongside user crop CRUD stored in Supabase `farmer_crops`.
 
-## 4. Disease Detection
-- **File**: `src/services/diseaseService.js`
-- **Issue**: While it connects to a real FastAPI microservice, it lacks confidence thresholding. It does gracefully fail but the UI doesn't enforce thresholding.
-- **Action Needed**: Implement confidence thresholding. If confidence is below a reasonable threshold (e.g., 60%), return "Unable to confidently identify the disease. Please upload a clear image of the affected leaf." instead of a low-confidence prediction. 
+## 4. Disease Detection — RESOLVED IN CODE
+- **File**: `src/services/diseaseService.js`, `ai-service/prediction/disease_classifier.py`, `src/pages/DiseaseDetection.jsx`
+- **Status**: Connects to FastAPI MobileNetV2 (`disease_model.h5`), enforces `CONFIDENCE_THRESHOLD = 0.60` (returns `is_uncertain: true` below 60%), preserves `rawClass` for treatment matching, and returns an honest `AI Service Unavailable` state (no fake diagnosis) when offline.
 
-## 5. FarmAI Assistant
-- **File**: `src/services/aiService.js`
-- **Issue**: Contains a hardcoded multilingual `AGRI_KNOWLEDGE_BASE` (English, Hindi, Marathi) as a fallback if the Supabase Edge Function is offline.
-- **Action Needed**: Remove the localized mock knowledge base. Ensure that the AI responds based on actual farmer context (which is already partly implemented in the Edge Function). If unavailable, show "FarmAI is temporarily unavailable."
+## 5. FarmAI Assistant — RESOLVED IN CODE (Requires Live Edge Function Secret)
+- **File**: `src/services/aiService.js`, `supabase/functions/farm_ai_chat/index.ts`
+- **Status**: Hardcoded mock `AGRI_KNOWLEDGE_BASE` removed. Calls `farm_ai_chat` Edge Function with farmer DB context and surfaces errors on failure. Requires `OPENAI_API_KEY` deployed in Supabase Secrets.
 
-## 6. Yield Prediction
-- **File**: `src/services/yieldService.js`
-- **Issue**: Yield is calculated using an arbitrary deterministic formula (`expectedYieldKg = Math.round(farmSize * basePerAcre)`). 
-- **Action Needed**: Since a real ML model does not exist yet, remove the fake calculation and return a clear status: "Yield prediction model is not yet available."
+## 6. Yield & Profit Estimator — RULE-BASED ICAR BENCHMARKS
+- **File**: `src/services/yieldService.js`, `src/pages/YieldPrediction.jsx`
+- **Status**: Explicitly labeled as an `ICAR Benchmark Model` (rule-based crop acreage, benchmark yield, and production cost calculation) rather than an ML regression model.
 
-## 7. Smart Recommendations & Alerts
-- **File**: `src/services/alertGenerator.js` (and others)
-- **Issue**: Currently tied to demo weather data and mock yield predictions.
-- **Action Needed**: Must only generate alerts based on REAL context (weather, soil, actual disease). Remove any static fallback recommendations.
+## 7. Smart Recommendations & Alerts — CONTEXTUAL RULES
+- **File**: `src/services/alertGenerator.js`, `src/pages/Alerts.jsx`, `src/services/actionPlanEngine.js`
+- **Status**: Generates deterministic alerts from available weather, soil, disease, and market data, and discloses unavailable forecasts rather than fabricating synthetic weather numbers.
 
-## 8. Supabase & Error Handling
-- **Issue**: Need to ensure all Edge Functions correctly return HTTP 400/500 errors so the client can present honest "Unavailable" messages instead of masking failures with fake data.
+## 8. Security & Scope Boundaries
+- **Status**: HTTPS/TLS + Supabase Auth JWT + PostgreSQL RLS (`00001_initial_schema.sql`, `00002_fix_rls_and_services.sql`). Application-layer AES-256-GCM encryption and 7/12 OCR / land valuation are not implemented.

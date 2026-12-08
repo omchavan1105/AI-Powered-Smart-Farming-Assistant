@@ -18,24 +18,15 @@ export function generate7DayActionPlan({
   const plan = [];
   const today = new Date();
 
-  // If no weather forecast provided, create default day structure
-  const forecastDays = Array.isArray(weatherForecast) && weatherForecast.length > 0
-    ? weatherForecast
-    : Array.from({ length: 7 }, (_, i) => ({
-        day: new Date(today.getTime() + i * 86400000).toLocaleDateString('en-US', { weekday: 'short' }),
-        temp: 28,
-        rainProb: 20,
-        condition: 'Clear',
-        isDemo: true
-      }));
+  const hasLiveForecast = Array.isArray(weatherForecast) && weatherForecast.length > 0;
 
   for (let i = 0; i < 7; i++) {
     const targetDate = new Date(today.getTime() + i * 86400000);
     const dayName = targetDate.toLocaleDateString('en-US', { weekday: 'short' });
     const formattedDate = targetDate.toLocaleDateString('en-IN', { day: 'numeric', month: 'short' });
-    const weather = forecastDays[i] || { temp: 28, rainProb: 10, condition: 'Clear' };
-    const rainProb = weather.rainProb ?? 0;
-    const temp = weather.temp ?? 28;
+    const weather = hasLiveForecast ? (weatherForecast[i] || null) : null;
+    const rainProb = weather?.rainProb ?? null;
+    const temp = weather?.temp ?? null;
 
     let activity = '';
     let category = 'irrigation';
@@ -45,41 +36,52 @@ export function generate7DayActionPlan({
     if (i === 0) {
       // Day 1 (Today)
       if (recentDisease && !recentDisease.disease.toLowerCase().includes('healthy') && recentDisease.confidence >= 60) {
-        if (rainProb > 50) {
+        if (rainProb !== null && rainProb > 50) {
           activity = `Inspect crop for ${recentDisease.disease} spread; hold spraying due to rain forecast.`;
           category = 'disease';
           priority = 'High';
-          reason = `Active disease identified but ${rainProb}% rain chance will wash away foliar sprays.`;
-        } else {
+          reason = `Active disease identified and ${rainProb}% rain chance may wash away foliar sprays.`;
+        } else if (rainProb !== null) {
           activity = `Apply recommended protective spray for ${recentDisease.disease}.`;
           category = 'disease';
           priority = 'High';
-          reason = `Dry window (${temp}°C, ${rainProb}% rain) is optimal for foliar spray absorption.`;
+          reason = `Dry forecast window (${temp}°C, ${rainProb}% rain) supports foliar spray absorption.`;
+        } else {
+          activity = `Apply recommended protective spray for ${recentDisease.disease} only if sky is clear.`;
+          category = 'disease';
+          priority = 'High';
+          reason = `Active disease identified, but live weather forecast is currently unavailable — verify dry conditions locally before spraying.`;
         }
       } else if (soilRecord && parseFloat(soilRecord.moisture_level) < 35) {
         activity = `Morning irrigation for ${cropName} field.`;
         category = 'irrigation';
         priority = 'High';
-        reason = `Soil moisture is below optimal range (${soilRecord.moisture_level}%).`;
-      } else {
-        activity = `Scout field corners for early sucking pests and monitor leaf color.`;
+        reason = `Logged soil moisture is below optimal range (${soilRecord.moisture_level}%).`;
+      } else if (weather) {
+        activity = `Scout field corners for early pests and monitor leaf color.`;
         category = 'scouting';
-        reason = `Favorable weather conditions (${temp}°C, ${weather.condition || 'Clear'}).`;
+        reason = `Weather conditions (${temp}°C, ${weather.condition || 'Clear'}) allow normal field inspection.`;
+      } else {
+        activity = `Conduct routine morning field scouting for ${cropName}.`;
+        category = 'scouting';
+        reason = `Weather forecast unavailable — perform visual moisture and leaf check.`;
       }
-    } else if (rainProb >= 60) {
+    } else if (rainProb !== null && rainProb >= 60) {
       activity = `Check field drainage channels to prevent waterlogging; postpone pesticide sprays.`;
       category = 'weather';
       priority = 'High';
       reason = `${rainProb}% rain probability forecast for ${dayName}.`;
-    } else if (temp >= 38) {
+    } else if (temp !== null && temp >= 38) {
       activity = `Provide light evening irrigation to mitigate high thermal stress.`;
       category = 'irrigation';
       priority = 'Medium';
       reason = `High temperature (${temp}°C) expected.`;
     } else if (i === 2 || i === 5) {
-      activity = `Monitor soil moisture and check fertilizer absorption around root zone.`;
+      activity = `Monitor soil moisture and check nutrient uptake around root zone.`;
       category = 'nutrient';
-      reason = `Mid-week crop nutrition and moisture check.`;
+      reason = hasLiveForecast
+        ? `Mid-week crop nutrition and moisture check.`
+        : `Mid-week check (weather forecast unavailable — check soil moisture manually).`;
     } else if (i === 3) {
       activity = `Weed removal and inspect lower canopy foliage for fungal spots.`;
       category = 'scouting';
@@ -87,7 +89,9 @@ export function generate7DayActionPlan({
     } else {
       activity = `Routine morning field inspection and irrigation valve check.`;
       category = 'routine';
-      reason = `Stable agro-climatic conditions forecast.`;
+      reason = weather
+        ? `Forecast conditions (${temp}°C, ${weather.condition || 'Clear'}) within normal range.`
+        : `Weather forecast unavailable — adjust irrigation based on field moisture.`;
     }
 
     plan.push({
@@ -98,13 +102,17 @@ export function generate7DayActionPlan({
       category,
       priority,
       reason,
-      weather: {
-        temp,
-        rainProb,
-        condition: weather.condition || 'Clear',
-        isDemo: weather.isDemo || false
-      },
-      dataSource: weather.isDemo ? 'Forecast (Sample / Baseline)' : 'Live Weather Forecast'
+      weather: weather
+        ? {
+            temp,
+            rainProb: rainProb ?? 0,
+            condition: weather.condition || 'Clear',
+            isDemo: Boolean(weather.isDemo)
+          }
+        : null,
+      dataSource: weather
+        ? (weather.isDemo ? 'Sample Weather Forecast' : 'Live Weather Forecast')
+        : 'Crop & Soil Context (Weather Forecast Unavailable)'
     });
   }
 

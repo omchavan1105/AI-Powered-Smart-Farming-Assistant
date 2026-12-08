@@ -15,33 +15,36 @@ import { Volume2, Zap, ShieldAlert, Leaf, Tag } from 'lucide-react';
  *   { disease, severity, confidence, ... }
  * @param {string} [props.language] - Current app language (en/hi/mr)
  */
+const resolveTreatmentKey = (diseaseResult) => {
+  if (!diseaseResult) return null;
+  if (diseaseResult.rawClass && treatmentOptions[diseaseResult.rawClass]) {
+    return diseaseResult.rawClass;
+  }
+  const crop = (diseaseResult.crop || '').trim();
+  const disease = (diseaseResult.disease || '').trim().replace(/\s+/g, '_');
+  if (crop && disease) {
+    const candidate = `${crop}___${disease}`;
+    if (treatmentOptions[candidate]) return candidate;
+  }
+  const diseaseOnly = (diseaseResult.disease || '').toLowerCase();
+  if (diseaseOnly && !diseaseOnly.includes('healthy') && !diseaseOnly.includes('uncertain') && !diseaseOnly.includes('unavailable')) {
+    const matchedKey = Object.keys(treatmentOptions).find((key) => {
+      const [keyCrop, keyDisease] = key.split('___');
+      const cropMatches = !crop || keyCrop.toLowerCase() === crop.toLowerCase();
+      return cropMatches && keyDisease.replace(/_/g, ' ').toLowerCase() === diseaseOnly;
+    });
+    if (matchedKey) return matchedKey;
+  }
+  return null;
+};
+
 const FusionAdvisoryCard = ({ advisory, diseaseResult, language = 'en' }) => {
-  if (!advisory) return null;
+  const headline = advisory?.headline || '';
+  const action = advisory?.action || '';
 
-  const { headline, reasoning, action, urgency } = advisory;
-
-  // ── Urgency → Badge variant mapping ──────────────────────────────
-  const urgencyVariant = {
-    high: 'danger',
-    medium: 'warning',
-    low: 'success',
-    info: 'info'
-  }[urgency] || 'muted';
-
-  const urgencyLabel = {
-    high: 'Urgent',
-    medium: 'Attention Needed',
-    low: 'All Good',
-    info: 'Info'
-  }[urgency] || urgency;
-
-  // ── Treatment tiers lookup ───────────────────────────────────────
-  const diseaseName = diseaseResult?.disease || '';
-  const treatments = treatmentOptions[diseaseName] || null;
-
-  // ── TTS: Voice Output (Task 6) ───────────────────────────────────
+  // ── TTS: Voice Output (must stay before early return for Rules of Hooks) ──
   const handleSpeak = useCallback(() => {
-    if (!window.speechSynthesis) return;
+    if (!window.speechSynthesis || !headline) return;
 
     // Cancel any ongoing speech
     window.speechSynthesis.cancel();
@@ -87,6 +90,37 @@ const FusionAdvisoryCard = ({ advisory, diseaseResult, language = 'en' }) => {
       // Silently ignore if speech synthesis fails
     }
   }, [headline, action, language]);
+
+  if (!advisory) return null;
+
+  const { reasoning, urgency } = advisory;
+
+  // ── Urgency → Badge variant mapping ──────────────────────────────
+  const urgencyVariant = {
+    high: 'danger',
+    medium: 'warning',
+    low: 'success',
+    info: 'info'
+  }[urgency] || 'muted';
+
+  const urgencyLabel = {
+    high: 'Urgent',
+    medium: 'Attention Needed',
+    low: 'All Good',
+    info: 'Info'
+  }[urgency] || urgency;
+
+  // ── Treatment tiers lookup ───────────────────────────────────────
+  const treatmentKey = resolveTreatmentKey(diseaseResult);
+  const treatments = treatmentKey ? treatmentOptions[treatmentKey] : null;
+  const diseaseLower = (diseaseResult?.disease || '').toLowerCase();
+  const hasTreatableDisease = Boolean(
+    diseaseResult &&
+    !diseaseResult.isUncertain &&
+    diseaseResult.isRealAI !== false &&
+    !diseaseLower.includes('healthy') &&
+    !diseaseLower.includes('unavailable')
+  );
 
   return (
     <Card white resting style={{ marginTop: '25px' }}>
@@ -224,9 +258,18 @@ const FusionAdvisoryCard = ({ advisory, diseaseResult, language = 'en' }) => {
 
           {treatments.safetyNote && (
             <div style={{ background: '#f8fafc', padding: '10px 14px', borderRadius: '8px', border: '1px solid #e2e8f0', fontSize: '12.5px', color: '#64748b' }}>
-              <strong>Safety Note:</strong> {treatments.safetyNote}
+              <strong>Safety Note:</strong> {treatments.safetyNote}{' '}
+              <span style={{ display: 'block', marginTop: '4px', fontSize: '11.5px' }}>
+                Source: Static ICAR-aligned benchmark ranges (approximate retail guidance, not live market pricing).
+              </span>
             </div>
           )}
+        </div>
+      )}
+
+      {!treatments && hasTreatableDisease && (
+        <div style={{ background: '#f8fafc', padding: '12px 14px', borderRadius: '8px', border: '1px solid #e2e8f0', fontSize: '13px', color: '#64748b' }}>
+          Treatment cost information is currently unavailable for this diagnosis. Please consult your local Krishi Vigyan Kendra (KVK).
         </div>
       )}
     </Card>

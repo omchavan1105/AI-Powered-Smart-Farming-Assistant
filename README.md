@@ -35,17 +35,17 @@
 
 | Module | Core Functionality |
 |---|---|
-| **🌾 Dashboard** | Overview of active field crops, live temperature, soil health status, latest mandi rates, and daily agro-advisories. |
-| **🔍 Disease Detection** | Upload plant leaf photos for computer-vision disease classification, severity rating, and safe chemical/biological treatments. |
+| **🌾 Dashboard & Farm Copilot** | Daily priority guidance (*"What should I do today?"*), transparent Farm Health Score, 7-day action plan, and telemetry badges. |
+| **🔍 Disease Detection** | Upload plant leaf photos for MobileNetV2 deep-learning classification, 60% confidence thresholding, longitudinal progress tracking, and cost-tiered treatments. |
 | **🚜 My Farm** | Manage acreage, soil type, irrigation setup, village location, and active crop cycles. |
-| **🌤️ Weather & Impact** | Current climatic conditions, 7-day forecast, rainfall probabilities, and deterministic spraying/irrigation scheduling. |
-| **📈 Mandi Market Prices** | APMC arrival rates, modal prices, daily min-max ranges, % price trends, and Sell/Hold action signals. |
+| **🌤️ Weather & Impact** | Live weather and forecast via Supabase Edge Function (`weather_api` → OpenWeatherMap) with deterministic spraying/irrigation advisories. |
+| **📈 Mandi Market Prices** | APMC rates from Supabase `market_prices` (with clearly labeled baseline fallback), % price trends, and Sell/Hold action signals. |
 | **🧪 Soil Health Analysis** | NPK, pH, and moisture evaluation with ICAR 0–100 benchmark scoring, fertilizer recommendations, and irrigation alerts. |
-| **🤖 FarmAI Assistant** | Interactive multilingual agricultural chat copilot with conversation history and contextual guidance. |
+| **🤖 FarmAI Assistant** | Multilingual agricultural chat & Web Speech voice assistant (STT + TTS) backed by `farm_ai_chat` Edge Function and conversation history. |
 | **🏛️ Government Schemes** | Filterable directory of PM-KISAN, PMFBY, KCC, SMAM, and state welfare schemes with verified `.gov.in` portal links. |
-| **📊 Yield Prediction** | Agronomic estimation calculator based on acreage, crop variety, growth stage, and market rates. |
-| **🔔 Smart Alert Center** | Real-time multi-stream notifications for weather extremes, disease diagnoses, and market price movements ($\ge 5\%$). |
-| **🌐 Multilingual Engine** | Complete instantaneous UI and advisory translation across English, Hindi, and Marathi. |
+| **📊 Yield & Profit Estimator** | Rule-based ICAR crop yield, production cost, and net profit calculator based on acreage, crop variety, and growth stage. |
+| **🔔 Smart Alert Center** | Multi-stream notifications for weather extremes, disease diagnoses, soil deficits, and market movements, plus 1-tap WhatsApp sharing. |
+| **📱 PWA & Multilingual Engine** | Offline Service Worker caching (`vite-plugin-pwa`), offline status banner, and full UI/advisory support in English, Hindi, and Marathi. |
 
 ---
 
@@ -65,13 +65,13 @@ graph TD
     subgraph AI/ML Microservice
         FastAPI[Python FastAPI Engine\nUvicorn Server :8000]
         Preprocessor[Image Preprocessor\n224x224 RGB Normalizer]
-        Model[Calibrated ML Model\nPlantVillage Benchmark]
+        Model[MobileNetV2 Model\ndisease_model.h5]
         Advisory[Agronomic Advisory Engine\nMultilingual EN/HI/MR]
     end
 
     subgraph External APIs
-        WeatherAPI[WeatherAPI.com / OpenWeather]
-        MandiData[Agmarknet / APMC Market Data]
+        WeatherAPI[OpenWeatherMap API]
+        MandiData[Supabase market_prices / Baseline APMC]
     end
 
     Client -->|Auth & Database CRUD| DB
@@ -87,11 +87,11 @@ graph TD
 
 ## 4. Technology Stack
 
-* **Frontend:** React 18, Vite 5, React Router v7, Lucide Icons, Context API (`LanguageContext`, `AuthContext`).
-* **Styling:** Custom Vanilla CSS Design System with mobile-first responsive layout.
+* **Frontend:** React 18, Vite 5, `vite-plugin-pwa`, React Router v7, Lucide Icons, Web Speech API, Context API (`LanguageContext`, `AuthContext`).
+* **Styling:** Custom Vanilla CSS Design System (`src/styles.css`) + reusable UI component library (`src/components/ui/`) with mobile-first responsive layout.
 * **Backend & Database:** Supabase (PostgreSQL 15, Supabase Auth, Row-Level Security, Deno Edge Functions).
-* **AI / ML Microservice:** Python 3.11, FastAPI, Uvicorn, Scikit-learn, NumPy, SciPy, Pillow, Joblib.
-* **External Integrations:** WeatherAPI.com, Agmarknet Mandi Data, Official Indian Government Welfare Portals.
+* **AI / ML Microservice:** Python 3.11, FastAPI, Uvicorn, TensorFlow (MobileNetV2), Scikit-learn (fallback), NumPy, Pillow, Joblib.
+* **External Integrations:** OpenWeatherMap (via Supabase `weather_api` Edge Function), OpenAI (via Supabase `farm_ai_chat` Edge Function), WhatsApp deep-linking, Official Indian Government Welfare Portals.
 
 ---
 
@@ -132,7 +132,7 @@ VITE_SUPABASE_ANON_KEY=sb_publishable_8BeTse6fclu0WEnt6T_zkA_W-2VMHDQ
 VITE_AI_SERVICE_URL=http://localhost:8000
 
 # Edge Function Secrets (Set on Supabase Dashboard / CLI)
-# WEATHER_API_KEY=your_weatherapi_key
+# OPENWEATHER_API_KEY=your_openweather_key
 # OPENAI_API_KEY=your_openai_key
 ```
 
@@ -168,17 +168,13 @@ The disease detection engine trains on the **PlantVillage Benchmark Dataset** co
 8. `Corn___Common_Rust` (*Puccinia sorghi*)
 9. `Corn___Healthy`
 
-### Retraining & Evaluating the Model
-```bash
-cd ai-service
-python train.py
-```
-* **Extracted Descriptors**: 28 rotation-invariant spectral and spatial visual features (RGB moments, Excess Green, Necrosis Index, Darkness, Sobel Gradients, 4-Quadrant Variance).
-* **Classifier**: Calibrated ExtraTrees / Random Forest Ensemble with Sigmoid Probability Calibration.
-* **Evaluation Metrics**:
-  * Validation Accuracy: **100%** on benchmark distributions
-  * Weighted F1-Score: **1.00**
-  * Inference Latency: **< 5ms** per leaf image on standard CPU
+### Model Architecture & Evaluation Artifacts
+* **Primary Model (`ai-service/models/disease_model.h5`)**: 23.6 MB TensorFlow MobileNetV2 transfer-learning classifier (ImageNet backbone + GlobalAveragePooling2D + Dense classification head) with `CONFIDENCE_THRESHOLD = 0.60` for inconclusive-image protection.
+* **Fallback Model (`ai-service/models/saved_model.joblib`)**: 28-feature Calibrated ExtraTrees pipeline loaded only if TensorFlow is unavailable.
+* **Evaluation Records**:
+  * [`ai-service/MODEL_EVALUATION.md`](ai-service/MODEL_EVALUATION.md): Documents 2,224 held-out PlantVillage test images (**95.14%** test accuracy, **95.75%** weighted precision, **94.91%** weighted F1-score).
+  * [`ai-service/training_results.json`](ai-service/training_results.json): Records **94.02%** validation accuracy (`0.2500` val loss).
+  * Re-run `python ai-service/train.py` with the PlantVillage dataset under `ai-service/datasets/plantvillage` to regenerate live local training metrics.
 
 ---
 
@@ -198,20 +194,15 @@ All user-specific tables enforce strict **Row Level Security (RLS)**:
 
 ### 1. Run AI Microservice Test Suite
 ```bash
-pytest ai-service/tests/test_api.py
+pytest ai-service/tests/ -v
 ```
-* Covers: Health check, valid leaf predictions, multilingual outputs (EN/HI/MR), empty file handling, corrupt byte detection, and multi-variable risk scoring.
+* Runs 16 tests across `ai-service/tests/test_api.py` and `ai-service/tests/test_inference.py`: `/health`, valid leaf predictions, multilingual outputs (EN/HI/MR), empty/unsupported/corrupt file rejection, low-confidence handling, and risk scoring.
 
-### 2. Run Supabase CRUD & Security Test Suite
-```bash
-node scratch/test_all_crud.js
-```
-* Simulates two independent farmers (Farmer A and Farmer B) and verifies cross-tenant isolation on all database tables.
-
-### 3. Run Production Frontend Build Test
+### 2. Run Production Frontend Build Test
 ```bash
 npm run build
 ```
+* Note: No automated frontend unit/E2E test runner (Vitest/Jest/Playwright) is configured in `package.json` yet.
 
 ---
 
@@ -232,9 +223,11 @@ npm run build
 ---
 
 ## 12. Project Boundaries & MVP Limitations
-* **Market Prices**: Live Mandi querying falls back to Agmarknet baseline APMC snapshot (`isDemo: true`) if live network queries are throttled.
-* **Yield Prediction**: Utilizes an agronomic rule-based estimation formula ($Acreage \times BaseYield \times Rate$); full multi-season machine learning yield regression requires multi-year historical regional farm data.
-* **FarmAI Assistant**: Operates with a dual-engine approach — Supabase Edge Function (OpenAI) with instant fallback to a localized multilingual agronomic knowledge engine.
+* **Weather**: Calls Supabase Edge Function `weather_api` (OpenWeatherMap). Requires `OPENWEATHER_API_KEY` set in Supabase Edge Function Secrets; surfaces an honest unavailable state if unconfigured or offline.
+* **Market Prices**: Queries the Supabase `market_prices` table and falls back to 7 static baseline APMC records (`isDemo: true`, clearly labeled as sample/baseline) if the table is empty or unreachable. No live external Agmarknet/data.gov.in API is connected yet.
+* **Yield & Cost Estimator**: Uses deterministic regional ICAR benchmark averages ($\text{Acreage} \times \text{BenchmarkYield} \times \text{Rate}$) rather than a trained ML regression model.
+* **FarmAI Assistant**: Calls Supabase Edge Function `farm_ai_chat` (requires authenticated JWT session and `OPENAI_API_KEY` in Supabase Secrets); surfaces an error message when unavailable.
+* **Not Implemented in Current Scope**: 7/12 (Satbara) document OCR / land valuation and application-layer AES-256-GCM field encryption are not implemented (transport and data isolation rely on HTTPS/TLS, Supabase Auth JWTs, and PostgreSQL RLS).
 
 ---
 

@@ -67,6 +67,11 @@ export const en = {
   "dashboard.dataUnavailable": "Data unavailable",
   "dashboard.riskScore": "Risk Score",
   "dashboard.cropHealth": "Crop Health",
+  "dashboard.quickTools": "Quick Farmer Tools",
+  "dashboard.scanLeaf": "Scan Leaf Health",
+  "dashboard.logSoil": "Log Soil Test",
+  "dashboard.noSoilLogged": "No soil test logged",
+  "dashboard.tapLogSoil": "Tap to log soil test",
   
   "sidebar.dashboard": "Dashboard",
   "sidebar.myFarm": "My Farm",

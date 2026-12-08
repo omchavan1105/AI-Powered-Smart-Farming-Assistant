@@ -67,6 +67,11 @@ export const hi = {
   "dashboard.dataUnavailable": "डेटा उपलब्ध नहीं",
   "dashboard.riskScore": "जोखिम स्कोर",
   "dashboard.cropHealth": "फसल स्वास्थ्य",
+  "dashboard.quickTools": "त्वरित किसान उपकरण",
+  "dashboard.scanLeaf": "पत्ती स्वास्थ्य स्कैन करें",
+  "dashboard.logSoil": "मिट्टी परीक्षण दर्ज करें",
+  "dashboard.noSoilLogged": "कोई मिट्टी परीक्षण दर्ज नहीं",
+  "dashboard.tapLogSoil": "मिट्टी परीक्षण दर्ज करने के लिए टैप करें",
   
   "sidebar.dashboard": "डैशबोर्ड",
   "sidebar.myFarm": "मेरा खेत",
