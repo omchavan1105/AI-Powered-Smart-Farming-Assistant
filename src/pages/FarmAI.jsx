@@ -7,7 +7,8 @@ import { DataBadge } from '../components/ui';
 
 const FarmAI = () => {
   const { t, language } = useLanguage();
-  const { user } = useAuth();
+  const { user, logout } = useAuth();
+  const isDemoMode = user?.id === 'demo-farmer-001';
   const messagesEndRef = useRef(null);
 
   const [messages, setMessages] = useState([
@@ -114,7 +115,7 @@ const FarmAI = () => {
     } catch (err) {
       console.error("FarmAI error:", err);
       const errorMsg = err.message || t('ai.errorMessage');
-      setMessages(prev => [...prev, { role: 'assistant', content: `Error: ${errorMsg}. Please ensure the Edge Function is deployed and the API key is configured.` }]);
+      setMessages(prev => [...prev, { role: 'assistant', content: errorMsg }]);
     } finally {
       setLoading(false);
     }
@@ -283,6 +284,50 @@ const FarmAI = () => {
           </button>
         </div>
       </div>
+
+      {/* Demo Account Notice Banner */}
+      {isDemoMode && (
+        <div style={{
+          background: '#fffbeb',
+          borderBottom: '1px solid #fde68a',
+          padding: '10px 16px',
+          color: '#92400e',
+          fontSize: '13px',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          flexWrap: 'wrap',
+          gap: '10px'
+        }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+            <AlertCircle size={16} style={{ flexShrink: 0 }} />
+            <span>
+              {language === 'mr'
+                ? 'तुम्ही डेमो मोडमध्ये आहात. लाइव्ह FarmAI वापरण्यासाठी ईमेल खात्याने साइन इन करा.'
+                : language === 'hi'
+                ? 'आप डेमो मोड में हैं। लाइव FarmAI उपयोग करने के लिए ईमेल खाते से साइन इन करें।'
+                : 'You are in Quick Demo mode. Sign in with an email account to chat with live FarmAI.'}
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={() => logout()}
+            style={{
+              background: '#166534',
+              color: 'white',
+              border: 'none',
+              borderRadius: '8px',
+              padding: '6px 12px',
+              fontSize: '12px',
+              fontWeight: 600,
+              cursor: 'pointer',
+              minHeight: '32px'
+            }}
+          >
+            {language === 'mr' ? 'ईमेल लॉगिन करा' : language === 'hi' ? 'ईमेल लॉगिन करें' : 'Sign in with Email'}
+          </button>
+        </div>
+      )}
 
       {/* Voice / Mic Error Banner */}
       {speechError && (

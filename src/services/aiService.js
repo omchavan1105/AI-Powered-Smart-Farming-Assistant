@@ -1,8 +1,23 @@
 import { supabase } from '../lib/supabase';
 
+const DEMO_UNAVAILABLE_MSG = {
+  en: 'Live FarmAI requires a signed-in Supabase account. You are currently in Quick Demo mode — please sign out and sign in with an email account to chat with FarmAI.',
+  hi: 'लाइव FarmAI के लिए ईमेल खाते से लॉगिन आवश्यक है। आप अभी डेमो मोड में हैं — कृपया साइन आउट करके अपने ईमेल खाते से लॉग इन करें।',
+  mr: 'लाइव्ह FarmAI वापरण्यासाठी ईमेल खात्याने लॉगिन आवश्यक आहे. तुम्ही सध्या डेमो मोडमध्ये आहात — कृपया साइन आउट करून ईमेल खात्याने लॉग इन करा.'
+};
+
 export const aiService = {
-  sendMessage: async (message, context) => {
-    let { conversationId, farmerId, language } = context;
+  sendMessage: async (message, context = {}) => {
+    const { conversationId, farmerId, language = 'en' } = context;
+
+    if (farmerId === 'demo-farmer-001') {
+      throw new Error(DEMO_UNAVAILABLE_MSG[language] || DEMO_UNAVAILABLE_MSG.en);
+    }
+
+    const { data: sessionData } = await supabase.auth.getSession();
+    if (!sessionData?.session?.access_token) {
+      throw new Error(DEMO_UNAVAILABLE_MSG[language] || DEMO_UNAVAILABLE_MSG.en);
+    }
 
     try {
       const { data, error } = await supabase.functions.invoke('farm_ai_chat', {
@@ -14,12 +29,12 @@ export const aiService = {
       });
 
       if (error) {
-        console.error("Edge function error:", error);
-        throw error;
+        console.error("FarmAI invocation error:", error);
+        throw new Error('Unable to reach FarmAI right now. Please try again in a moment.');
       }
 
       if (data && data.success === false) {
-        throw new Error(data.error || "AI service failed to respond.");
+        throw new Error('FarmAI is temporarily busy. Please try again in a moment.');
       }
 
       return {
@@ -52,7 +67,7 @@ export const aiService = {
   },
   
   getRecentConversations: async (farmerId) => {
-    if (!farmerId) return [];
+    if (!farmerId || farmerId === 'demo-farmer-001') return [];
     try {
       const { data, error } = await supabase
         .from('ai_conversations')
