@@ -110,36 +110,52 @@ ${contextString}`;
       throw new Error("GEMINI_API_KEY is not configured in Supabase Edge Function Secrets.");
     }
 
-    const geminiModel = 'gemini-3.8-flash';
+    const geminiModels = ['gemini-3.6-flash', 'gemini-3.5-flash-lite', 'gemini-3.8-flash'];
     const contents = [
       ...formattedHistory,
       { role: 'user', parts: [{ text: message }] }
     ];
 
-    const geminiResponse = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/${geminiModel}:generateContent`,
-      {
-        method: 'POST',
-        headers: {
-          'x-goog-api-key': geminiApiKey,
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-          systemInstruction: {
-            parts: [{ text: systemPrompt }]
+    let aiData: any = null;
+    let lastError = 'Gemini API request failed.';
+
+    for (const geminiModel of geminiModels) {
+      const geminiResponse = await fetch(
+        `https://generativelanguage.googleapis.com/v1beta/models/${geminiModel}:generateContent`,
+        {
+          method: 'POST',
+          headers: {
+            'x-goog-api-key': geminiApiKey,
+            'Content-Type': 'application/json',
           },
-          contents,
-          generationConfig: {
-            maxOutputTokens: 1500,
-          },
-        }),
+          body: JSON.stringify({
+            systemInstruction: {
+              parts: [{ text: systemPrompt }]
+            },
+            contents,
+            generationConfig: {
+              maxOutputTokens: 1500,
+            },
+          }),
+        }
+      );
+
+      aiData = await geminiResponse.json();
+
+      if (geminiResponse.ok && !aiData.error) {
+        break;
       }
-    );
 
-    const aiData = await geminiResponse.json();
+      lastError = aiData?.error?.message || `Gemini API error (${geminiResponse.status})`;
+      const isTransient = geminiResponse.status === 429 || geminiResponse.status >= 500 || /high demand|unavailable|overloaded/i.test(lastError);
+      if (!isTransient) {
+        throw new Error(lastError);
+      }
+      aiData = null;
+    }
 
-    if (!geminiResponse.ok || aiData.error) {
-      throw new Error(aiData.error?.message || `Gemini API error (${geminiResponse.status})`);
+    if (!aiData) {
+      throw new Error(lastError);
     }
 
     const aiReply = aiData?.candidates?.[0]?.content?.parts
