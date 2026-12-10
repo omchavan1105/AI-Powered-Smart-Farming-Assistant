@@ -110,14 +110,21 @@ ${contextString}`;
       throw new Error("GEMINI_API_KEY is not configured in Supabase Edge Function Secrets.");
     }
 
-    const geminiModels = ['gemini-3.6-flash', 'gemini-3.5-flash-lite', 'gemini-3.8-flash'];
+    const geminiModels = [
+      'gemini-3.5-flash-lite',
+      'gemini-3.1-flash-lite',
+      'gemini-flash-lite-latest',
+      'gemini-3.6-flash',
+      'gemini-3.8-flash'
+    ];
     const contents = [
       ...formattedHistory,
       { role: 'user', parts: [{ text: message }] }
     ];
 
     let aiData: any = null;
-    let lastError = 'Gemini API request failed.';
+    let usedModel = '';
+    const attemptErrors: string[] = [];
 
     for (const geminiModel of geminiModels) {
       const geminiResponse = await fetch(
@@ -143,19 +150,21 @@ ${contextString}`;
       aiData = await geminiResponse.json();
 
       if (geminiResponse.ok && !aiData.error) {
+        usedModel = geminiModel;
         break;
       }
 
-      lastError = aiData?.error?.message || `Gemini API error (${geminiResponse.status})`;
-      const isTransient = geminiResponse.status === 429 || geminiResponse.status >= 500 || /high demand|unavailable|overloaded/i.test(lastError);
+      const errMsg = aiData?.error?.message || `Gemini API error (${geminiResponse.status})`;
+      attemptErrors.push(`[${geminiModel}] ${errMsg}`);
+      const isTransient = geminiResponse.status === 429 || geminiResponse.status === 404 || geminiResponse.status >= 500 || /high demand|unavailable|overloaded/i.test(errMsg);
       if (!isTransient) {
-        throw new Error(lastError);
+        throw new Error(`[${geminiModel}] ${errMsg}`);
       }
       aiData = null;
     }
 
     if (!aiData) {
-      throw new Error(lastError);
+      throw new Error(attemptErrors.join(' | '));
     }
 
     const aiReply = aiData?.candidates?.[0]?.content?.parts
@@ -184,7 +193,7 @@ ${contextString}`;
     });
 
     return new Response(
-      JSON.stringify({ success: true, role: 'assistant', response: aiReply, conversationId: activeConversationId }),
+      JSON.stringify({ success: true, role: 'assistant', response: aiReply, conversationId: activeConversationId, model: usedModel }),
       { headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
     )
   } catch (error) {
