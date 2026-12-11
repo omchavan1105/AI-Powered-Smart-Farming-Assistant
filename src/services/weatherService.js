@@ -104,6 +104,10 @@ export const weatherService = {
       });
 
       if (error) {
+        if (error.context && typeof error.context.json === 'function') {
+          const errBody = await error.context.json().catch(() => null);
+          if (errBody?.error) throw new Error(errBody.error);
+        }
         throw error;
       }
 
@@ -136,6 +140,10 @@ export const weatherService = {
       });
 
       if (error) {
+        if (error.context && typeof error.context.json === 'function') {
+          const errBody = await error.context.json().catch(() => null);
+          if (errBody?.error) throw new Error(errBody.error);
+        }
         throw error;
       }
 

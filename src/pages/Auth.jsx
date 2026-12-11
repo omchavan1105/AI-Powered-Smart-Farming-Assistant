@@ -71,11 +71,11 @@ const Auth = () => {
       if (msg.includes('fetch failed') || msg.includes('Failed to fetch') || msg.includes('NetworkError') || err.name === 'AuthRetryableFetchError') {
         setError(t('auth.dbOffline'));
       } else if (msg.includes('Invalid login credentials')) {
-        setError(t('auth.errorInvalidCredentials'));
+        setError(`${t('auth.errorInvalidCredentials')} (If you are a new user, click "${t('auth.noAccount')}" below to Sign Up first.)`);
       } else if (msg.includes('Email not confirmed')) {
         setError(t('auth.errorEmailNotConfirmed'));
       } else {
-        setError(t('auth.errorLoginFailed'));
+        setError(msg || t('auth.errorLoginFailed'));
       }
     } finally {
       setLoading(false);
@@ -107,7 +107,7 @@ const Auth = () => {
       } else if (msg.includes('already registered') || msg.includes('already exists')) {
         setError(t('auth.errorEmailExists'));
       } else {
-        setError(t('auth.errorSignupFailed'));
+        setError(msg || t('auth.errorSignupFailed'));
       }
     } finally {
       setLoading(false);

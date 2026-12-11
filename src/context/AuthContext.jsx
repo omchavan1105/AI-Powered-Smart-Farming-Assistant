@@ -134,8 +134,17 @@ export const AuthProvider = ({ children }) => {
       loginAsDemo();
       return { user: DEMO_USER, session: { access_token: 'demo-token' } };
     }
-    const { data, error } = await supabase.auth.signInWithPassword({ email, password });
+    try {
+      localStorage.removeItem('krishisetu_demo_user');
+      localStorage.removeItem('krishisetu_demo_profile');
+    } catch (e) {}
+
+    const { data, error } = await supabase.auth.signInWithPassword({ email: email.trim(), password });
     if (error) throw error;
+    if (data?.user) {
+      setUser(data.user);
+      await fetchProfile(data.user.id);
+    }
     return data;
   };
 
@@ -144,16 +153,25 @@ export const AuthProvider = ({ children }) => {
       loginAsDemo({ ...DEMO_PROFILE, full_name: fullName || 'Demo Farmer' });
       return { user: DEMO_USER, session: { access_token: 'demo-token' } };
     }
+    try {
+      localStorage.removeItem('krishisetu_demo_user');
+      localStorage.removeItem('krishisetu_demo_profile');
+    } catch (e) {}
+
     const { data, error } = await supabase.auth.signUp({
-      email,
+      email: email.trim(),
       password,
       options: {
         data: {
-          full_name: fullName,
+          full_name: (fullName || '').trim(),
         }
       }
     });
     if (error) throw error;
+    if (data?.session && data?.user) {
+      setUser(data.user);
+      await fetchProfile(data.user.id);
+    }
     return data;
   };
 
