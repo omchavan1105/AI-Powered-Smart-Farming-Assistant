@@ -17,19 +17,24 @@ app = FastAPI(
     version="1.0.0"
 )
 
-# CORS Configuration
-ALLOWED_ORIGINS = [
+# CORS Configuration (supports comma-separated ALLOWED_ORIGINS env var for production)
+_default_origins = [
     "http://localhost:5173",
     "http://127.0.0.1:5173",
     "http://localhost:3000",
     "http://127.0.0.1:3000",
-    "*"  # Open during development
 ]
+_env_origins = os.getenv("ALLOWED_ORIGINS", "")
+ALLOWED_ORIGINS = (
+    [o.strip() for o in _env_origins.split(",") if o.strip()]
+    if _env_origins.strip()
+    else _default_origins + ["*"]
+)
 
 app.add_middleware(
     CORSMiddleware,
     allow_origins=ALLOWED_ORIGINS,
-    allow_credentials=True,
+    allow_credentials="*" not in ALLOWED_ORIGINS,
     allow_methods=["*"],
     allow_headers=["*"],
 )

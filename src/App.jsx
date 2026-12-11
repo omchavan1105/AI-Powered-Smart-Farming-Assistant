@@ -24,6 +24,7 @@ const MarketPrices = lazy(() => import('./pages/MarketPrices'));
 const FarmAI = lazy(() => import('./pages/FarmAI'));
 const Schemes = lazy(() => import('./pages/Schemes'));
 const YieldPrediction = lazy(() => import('./pages/YieldPrediction'));
+const LandRecords = lazy(() => import('./pages/LandRecords'));
 const Alerts = lazy(() => import('./pages/Alerts'));
 const Profile = lazy(() => import('./pages/Profile'));
 const Settings = lazy(() => import('./pages/Settings'));
@@ -86,6 +87,7 @@ const AppContent = () => {
         <Route path="/farmai" element={<ProtectedRoute><FarmAI /></ProtectedRoute>} />
         <Route path="/schemes" element={<ProtectedRoute><Schemes /></ProtectedRoute>} />
         <Route path="/yield-prediction" element={<ProtectedRoute><YieldPrediction /></ProtectedRoute>} />
+        <Route path="/land-records" element={<ProtectedRoute><LandRecords /></ProtectedRoute>} />
         <Route path="/alerts" element={<ProtectedRoute><Alerts /></ProtectedRoute>} />
         <Route path="/profile" element={<ProtectedRoute><Profile /></ProtectedRoute>} />
         <Route path="/settings" element={<ProtectedRoute><Settings /></ProtectedRoute>} />

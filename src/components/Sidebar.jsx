@@ -13,6 +13,7 @@ import {
   Bot, 
   Landmark, 
   LineChart, 
+  FileText,
   Bell, 
   User, 
   Settings,
@@ -34,6 +35,7 @@ const Sidebar = ({ isOpen, onClose }) => {
     { to: "/farmai", icon: <Bot size={20} />, labelKey: "sidebar.farmAI" },
     { to: "/schemes", icon: <Landmark size={20} />, labelKey: "sidebar.schemes" },
     { to: "/yield-prediction", icon: <LineChart size={20} />, labelKey: "sidebar.yieldPrediction" },
+    { to: "/land-records", icon: <FileText size={20} />, labelKey: "sidebar.landRecords" },
     { to: "/alerts", icon: <Bell size={20} />, labelKey: "sidebar.alerts" },
     { to: "/profile", icon: <User size={20} />, labelKey: "sidebar.profile" },
     { to: "/settings", icon: <Settings size={20} />, labelKey: "sidebar.settings" }

@@ -84,6 +84,7 @@ export const en = {
   "sidebar.farmAI": "FarmAI",
   "sidebar.schemes": "Govt Schemes",
   "sidebar.yieldPrediction": "Yield Prediction",
+  "sidebar.landRecords": "7/12 & Land Value",
   "sidebar.alerts": "Alerts",
   "sidebar.profile": "Profile",
   "sidebar.settings": "Settings",

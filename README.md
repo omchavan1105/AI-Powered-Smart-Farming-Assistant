@@ -41,6 +41,8 @@
 | **🌤️ Weather & Impact** | Live weather and forecast via Supabase Edge Function (`weather_api` → OpenWeatherMap) with deterministic spraying/irrigation advisories. |
 | **📈 Mandi Market Prices** | APMC rates from Supabase `market_prices` (with clearly labeled baseline fallback), % price trends, and Sell/Hold action signals. |
 | **🧪 Soil Health Analysis** | NPK, pH, and moisture evaluation with ICAR 0–100 benchmark scoring, fertilizer recommendations, and irrigation alerts. |
+| **📄 7/12 OCR & Land Valuation** | Upload 7/12 (सातबारा उतारा) photo/PDF for multimodal OCR extraction, Ha/Acre/Guntha valuation, and AES-256-GCM encrypted vault storage. |
+| **🔐 AES-256-GCM Security** | Client-side Web Crypto AES-256-GCM + PBKDF2-SHA256 encryption protecting sensitive 7/12 PII alongside Supabase Auth JWTs and PostgreSQL RLS. |
 | **🤖 FarmAI Assistant** | Multilingual agricultural chat & Web Speech voice assistant (STT + TTS) backed by `farm_ai_chat` Edge Function and conversation history. |
 | **🏛️ Government Schemes** | Filterable directory of PM-KISAN, PMFBY, KCC, SMAM, and state welfare schemes with verified `.gov.in` portal links. |
 | **📊 Yield & Profit Estimator** | Rule-based ICAR crop yield, production cost, and net profit calculator based on acreage, crop variety, and growth stage. |
@@ -198,11 +200,16 @@ pytest ai-service/tests/ -v
 ```
 * Runs 16 tests across `ai-service/tests/test_api.py` and `ai-service/tests/test_inference.py`: `/health`, valid leaf predictions, multilingual outputs (EN/HI/MR), empty/unsupported/corrupt file rejection, low-confidence handling, and risk scoring.
 
-### 2. Run Production Frontend Build Test
+### 2. Run Automated Frontend Test Suite
+```bash
+npm test
+```
+* Uses Node.js built-in test runner (`node --test tests/*.test.js`) with zero extra dependencies to test AES-256-GCM encryption/tamper detection, 7/12 land area/valuation calculations, Farm Copilot, Farm Health Score, 7-Day Action Plan, Fusion Advisory, Market Analytics, and Treatment Cost keys.
+
+### 3. Run Production Frontend Build Test
 ```bash
 npm run build
 ```
-* Note: No automated frontend unit/E2E test runner (Vitest/Jest/Playwright) is configured in `package.json` yet.
 
 ---
 
@@ -227,7 +234,7 @@ npm run build
 * **Market Prices**: Queries the Supabase `market_prices` table and falls back to 7 static baseline APMC records (`isDemo: true`, clearly labeled as sample/baseline) if the table is empty or unreachable. No live external Agmarknet/data.gov.in API is connected yet.
 * **Yield & Cost Estimator**: Uses deterministic regional ICAR benchmark averages ($\text{Acreage} \times \text{BenchmarkYield} \times \text{Rate}$) rather than a trained ML regression model.
 * **FarmAI Assistant**: Calls Supabase Edge Function `farm_ai_chat` (requires authenticated JWT session and `GEMINI_API_KEY` in Supabase Secrets); surfaces an error message when unavailable.
-* **Not Implemented in Current Scope**: 7/12 (Satbara) document OCR / land valuation and application-layer AES-256-GCM field encryption are not implemented (transport and data isolation rely on HTTPS/TLS, Supabase Auth JWTs, and PostgreSQL RLS).
+* **Not Implemented in Current Scope**: Live automated Maharashtra IGR Ready Reckoner scraping (valuation uses farmer-entered ₹/Acre rate or approximate regional benchmarks).
 
 ---
 

@@ -9,9 +9,9 @@ RUN pip install --no-cache-dir -r requirements.txt
 # Copy application files
 COPY . .
 
-# Ensure saved model exists or train on build
-RUN python train.py
+# Verify pre-trained model artifact loads cleanly
+RUN python -c "from models.architecture import CropDiseaseClassifierModel; m = CropDiseaseClassifierModel(); assert m.pipeline is not None"
 
 EXPOSE 8000
 
-CMD ["uvicorn", "main:app", "--host", "0.0.0.0", "--port", "8000"]
+CMD ["sh", "-c", "uvicorn main:app --host 0.0.0.0 --port ${PORT:-8000}"]

@@ -84,6 +84,7 @@ export const mr = {
   "sidebar.farmAI": "FarmAI",
   "sidebar.schemes": "सरकारी योजना",
   "sidebar.yieldPrediction": "उत्पन्न अंदाज",
+  "sidebar.landRecords": "७/१२ आणि जमीन मूल्यांकन",
   "sidebar.alerts": "स्मार्ट सूचना",
   "sidebar.profile": "प्रोफाइल",
   "sidebar.settings": "सेटिंग्ज",
