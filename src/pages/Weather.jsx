@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { useLanguage } from '../context/LanguageContext';
 import { useAuth } from '../context/AuthContext';
 import { weatherService } from '../services/weatherService';
-import { CloudSun, Sun, Cloud, Wind, Droplets, CloudRain, AlertTriangle, RefreshCw, Loader2, Sprout, MapPin, Sunrise, Sunset, Eye, Gauge, CloudSnow, Zap } from 'lucide-react';
+import { CloudSun, Sun, Cloud, Wind, Droplets, CloudRain, AlertTriangle, RefreshCw, Loader2, Sprout, MapPin, Sunrise, Sunset, Eye, Gauge, CloudSnow, Zap, CheckCircle2, Search } from 'lucide-react';
 
 const getWeatherIcon = (condition, size = 64) => {
   const c = condition.toLowerCase();
@@ -148,11 +148,32 @@ const Weather = () => {
 
   return (
     <div style={{ maxWidth: '1000px', margin: '0 auto' }}>
-      <header style={{ marginBottom: '30px', display: 'flex', alignItems: 'center', gap: '12px', flexWrap: 'wrap' }}>
-        <h1 style={{ color: '#166534', margin: '0', fontFamily: 'Manrope, sans-serif' }}>{t('weather.title')}</h1>
-        <button onClick={() => loadWeather()} style={{ marginLeft: 'auto', background: 'white', border: '1px solid #d8e5da', borderRadius: '8px', padding: '6px 12px', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '6px', color: '#166534', fontSize: '14px', fontWeight: 'bold' }}>
-          <RefreshCw size={14} /> Refresh Weather
-        </button>
+      <header style={{ marginBottom: '24px', display: 'flex', alignItems: 'center', gap: '12px', flexWrap: 'wrap', justifyContent: 'space-between' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+          <h1 style={{ color: '#166534', margin: '0', fontFamily: 'Manrope, sans-serif' }}>{t('weather.title')}</h1>
+          <span style={{ background: '#dcfce7', color: '#166534', padding: '4px 10px', borderRadius: '20px', fontSize: '12px', fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: '5px' }}>
+            <CheckCircle2 size={13} /> Live Weather (OpenWeather)
+          </span>
+        </div>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+          <form onSubmit={handleSearch} style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+            <div style={{ position: 'relative' }}>
+              <Search size={14} style={{ position: 'absolute', left: '10px', top: '50%', transform: 'translateY(-50%)', color: '#627168' }} />
+              <input
+                type="text"
+                placeholder="Search village / city..."
+                value={searchCity}
+                onChange={(e) => setSearchCity(e.target.value)}
+                aria-label="Search weather location"
+                style={{ padding: '7px 10px 7px 30px', borderRadius: '8px', border: '1px solid #d8e5da', fontSize: '13px', outline: 'none', background: 'white', width: '175px' }}
+              />
+            </div>
+            <button type="submit" className="secondary-btn" style={{ padding: '7px 12px', fontSize: '13px' }}>Search</button>
+          </form>
+          <button onClick={() => loadWeather()} style={{ background: 'white', border: '1px solid #d8e5da', borderRadius: '8px', padding: '7px 12px', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '6px', color: '#166534', fontSize: '13px', fontWeight: 'bold' }}>
+            <RefreshCw size={14} /> Refresh
+          </button>
+        </div>
       </header>
 
       {/* Main Weather Card */}

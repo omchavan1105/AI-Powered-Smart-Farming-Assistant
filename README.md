@@ -173,10 +173,9 @@ The disease detection engine trains on the **PlantVillage Benchmark Dataset** co
 ### Model Architecture & Evaluation Artifacts
 * **Primary Model (`ai-service/models/disease_model.h5`)**: 23.6 MB TensorFlow MobileNetV2 transfer-learning classifier (ImageNet backbone + GlobalAveragePooling2D + Dense classification head) with `CONFIDENCE_THRESHOLD = 0.60` for inconclusive-image protection.
 * **Fallback Model (`ai-service/models/saved_model.joblib`)**: 28-feature Calibrated ExtraTrees pipeline loaded only if TensorFlow is unavailable.
-* **Evaluation Records**:
-  * [`ai-service/MODEL_EVALUATION.md`](ai-service/MODEL_EVALUATION.md): Documents 2,224 held-out PlantVillage test images (**95.14%** test accuracy, **95.75%** weighted precision, **94.91%** weighted F1-score).
-  * [`ai-service/training_results.json`](ai-service/training_results.json): Records **94.02%** validation accuracy (`0.2500` val loss).
-  * Re-run `python ai-service/train.py` with the PlantVillage dataset under `ai-service/datasets/plantvillage` to regenerate live local training metrics.
+* **Evaluation Records (Reconciled 2026-12-13)**:
+  * [`ai-service/MODEL_EVALUATION.md`](ai-service/MODEL_EVALUATION.md) & [`ai-service/training_results.json`](ai-service/training_results.json): Verified directly against `ai-service/models/disease_model.h5` (23.63 MB) across **11,133** real PlantVillage images (8,909 train / 2,224 held-out validation): **94.02%** validation accuracy, **0.2500** validation loss, **94.89%** weighted precision, and **93.60%** weighted F1-score.
+  * Re-run `python ai-service/train.py` with the PlantVillage dataset under `ai-service/datasets/plantvillage` to retrain or regenerate metrics.
 
 ---
 
@@ -198,7 +197,7 @@ All user-specific tables enforce strict **Row Level Security (RLS)**:
 ```bash
 pytest ai-service/tests/ -v
 ```
-* Runs 16 tests across `ai-service/tests/test_api.py` and `ai-service/tests/test_inference.py`: `/health`, valid leaf predictions, multilingual outputs (EN/HI/MR), empty/unsupported/corrupt file rejection, low-confidence handling, and risk scoring.
+* Runs 17 tests across `ai-service/tests/test_api.py` and `ai-service/tests/test_inference.py`: `/health`, valid leaf predictions, multilingual outputs (EN/HI/MR), empty/unsupported/corrupt/>10MB file rejection, low-confidence handling, and risk scoring.
 
 ### 2. Run Automated Frontend Test Suite
 ```bash
@@ -230,11 +229,12 @@ npm run build
 ---
 
 ## 12. Project Boundaries & MVP Limitations
-* **Weather**: Calls Supabase Edge Function `weather_api` (OpenWeatherMap). Requires `OPENWEATHER_API_KEY` set in Supabase Edge Function Secrets; surfaces an honest unavailable state if unconfigured or offline.
-* **Market Prices**: Queries the Supabase `market_prices` table and falls back to 7 static baseline APMC records (`isDemo: true`, clearly labeled as sample/baseline) if the table is empty or unreachable. No live external Agmarknet/data.gov.in API is connected yet.
+* **Weather**: Live OpenWeatherMap integration via Supabase Edge Function `weather_api` (`OPENWEATHER_API_KEY` verified active in Supabase Secrets); surfaces an honest error/retry UI if unreachable.
+* **Market Prices**: Reads APMC snapshot records from Supabase `market_prices` (currently dated `2026-08-11`), clearly badged **`Database Snapshot (Supabase)`** because no live external Agmarknet/data.gov.in API feed is connected; falls back to an explicit unavailable state on the Market page when empty/offline.
 * **Yield & Cost Estimator**: Uses deterministic regional ICAR benchmark averages ($\text{Acreage} \times \text{BenchmarkYield} \times \text{Rate}$) rather than a trained ML regression model.
-* **FarmAI Assistant**: Calls Supabase Edge Function `farm_ai_chat` (requires authenticated JWT session and `GEMINI_API_KEY` in Supabase Secrets); surfaces an error message when unavailable.
-* **Not Implemented in Current Scope**: Live automated Maharashtra IGR Ready Reckoner scraping (valuation uses farmer-entered ₹/Acre rate or approximate regional benchmarks).
+* **FarmAI & 7/12 OCR**: Verified live via Supabase Edge Functions `farm_ai_chat` and `satbara_ocr` using `GEMINI_API_KEY` (`gemini-3.5-flash-lite`); requires an authenticated user session.
+* **AES-256-GCM Vault Key Management**: Client-side Web Crypto PBKDF2-SHA256 (`100,000` iterations) + AES-256-GCM protects `survey_gat_no`, `khata_no`, and `owner_name`. Passphrases are never stored on servers; losing the passphrase makes encrypted PII unrecoverable.
+* **Valuation Scope**: Official Maharashtra IGR Ready Reckoner scraping is not integrated; users either supply their local ₹/Acre Ready Reckoner rate or view an explicitly labeled approximate benchmark range.
 
 ---
 

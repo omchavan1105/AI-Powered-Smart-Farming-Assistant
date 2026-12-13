@@ -15,7 +15,7 @@ const MarketPrices = () => {
     setLoading(true);
     setError(false);
     try {
-      const data = await marketService.getMarketPrices();
+      const data = await marketService.getMarketPrices('', '', { allowBaselineFallback: false });
       setPrices(data);
       if (data.length > 0 && !selectedCrop) {
         setSelectedCrop(data[0]);
@@ -75,9 +75,13 @@ const MarketPrices = () => {
             <span style={{ background: '#fef3c7', color: '#b45309', padding: '4px 12px', borderRadius: '20px', fontSize: '12px', fontWeight: 'bold', display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
               <Info size={12} /> {t('common.demoData')}
             </span>
+          ) : prices.length > 0 ? (
+            <span style={{ background: '#eff6ff', color: '#1d4ed8', padding: '4px 12px', borderRadius: '20px', fontSize: '12px', fontWeight: 'bold', display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+              <Info size={12} /> Database Snapshot (Supabase)
+            </span>
           ) : (
-            <span style={{ background: '#dcfce7', color: '#166534', padding: '4px 12px', borderRadius: '20px', fontSize: '12px', fontWeight: 'bold', display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
-              <CheckCircle size={12} /> Live Mandi Rates
+            <span style={{ background: '#fef2f2', color: '#991b1b', padding: '4px 12px', borderRadius: '20px', fontSize: '12px', fontWeight: 'bold', display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+              <AlertTriangle size={12} /> Data Currently Unavailable
             </span>
           )}
           <button onClick={fetchPrices} style={{ background: 'none', border: '1px solid #d8e5da', borderRadius: '8px', padding: '6px 12px', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '6px', color: '#627168', fontSize: '13px' }}>
@@ -85,6 +89,16 @@ const MarketPrices = () => {
           </button>
         </div>
       </header>
+
+      {/* Transparent Data Provenance Banner */}
+      <div style={{ background: '#fffbeb', border: '1px solid #fde68a', padding: '10px 14px', borderRadius: '10px', marginBottom: '18px', fontSize: '13px', color: '#92400e', display: 'flex', alignItems: 'center', gap: '8px' }}>
+        <Info size={16} style={{ flexShrink: 0 }} />
+        <span>
+          {prices.length === 0
+            ? 'Mandi price data is currently unavailable because no live Agmarknet feed is connected and Supabase returned no records.'
+            : 'Live external Agmarknet API feed is not connected. Showing verified APMC snapshot records stored in Supabase PostgreSQL (`market_prices`) with recorded dates.'}
+        </span>
+      </div>
 
       {/* Search Bar */}
       <div style={{ position: 'relative', marginBottom: '20px' }}>
@@ -112,8 +126,9 @@ const MarketPrices = () => {
                 <tr>
                   <th style={{ padding: '16px 20px', fontWeight: '600', fontSize: '14px' }}>{t('market.crop')}</th>
                   <th style={{ padding: '16px 20px', fontWeight: '600', fontSize: '14px' }}>{t('market.market')}</th>
-                  <th style={{ padding: '16px 20px', fontWeight: '600', fontSize: '14px' }}>Modal Price</th>
+                  <th style={{ padding: '16px 20px', fontWeight: '600', fontSize: '14px' }}>Modal Price (₹/Quintal)</th>
                   <th style={{ padding: '16px 20px', fontWeight: '600', fontSize: '14px' }}>Range (Min - Max)</th>
+                  <th style={{ padding: '16px 20px', fontWeight: '600', fontSize: '14px' }}>Date &amp; Source</th>
                   <th style={{ padding: '16px 20px', fontWeight: '600', fontSize: '14px' }}>Trend (% Change)</th>
                   <th style={{ padding: '16px 20px', fontWeight: '600', fontSize: '14px' }}>Mandi Action</th>
                 </tr>
@@ -146,6 +161,10 @@ const MarketPrices = () => {
                       </td>
                       <td style={{ padding: '16px 20px', color: '#506158', fontSize: '14px' }}>
                         {item.minPrice && item.maxPrice ? `₹${item.minPrice.toLocaleString()} - ₹${item.maxPrice.toLocaleString()}` : '—'}
+                      </td>
+                      <td style={{ padding: '16px 20px', fontSize: '12px', color: '#506158' }}>
+                        <strong style={{ display: 'block', color: '#17351f' }}>{item.recordedDate || 'Date unavailable'}</strong>
+                        <span>{item.source || 'Supabase APMC'} • {item.unit || '₹/Quintal'}</span>
                       </td>
                       <td style={{ padding: '16px 20px' }}>
                         <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
@@ -215,7 +234,7 @@ const MarketPrices = () => {
           )}
 
           <p style={{ margin: '14px 0 0 0', fontSize: '12px', color: '#829588', fontStyle: 'italic' }}>
-            * Disclaimer: Market signals are calculated strictly from prevailing mandi trends and APMC arrival price ranges for guidance purposes only.
+            * Source: {selectedCrop.source || 'Supabase APMC Database'} | Recorded Date: {selectedCrop.recordedDate || 'Unavailable'} | Unit: {selectedCrop.unit || '₹/Quintal'}. Guidance only — verify with your local APMC before sale.
           </p>
         </div>
       )}

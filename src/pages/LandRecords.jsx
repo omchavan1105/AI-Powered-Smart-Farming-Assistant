@@ -406,6 +406,11 @@ const LandRecords = () => {
 
               <div style={{ background: '#fffbeb', padding: '12px', borderRadius: '10px', border: '1px solid #fde68a', fontSize: '12.5px', color: '#92400e' }}>
                 <strong>Basis:</strong> {valuation.valuationBasis}
+                {valuation.isBenchmarkEstimate && (
+                  <p style={{ margin: '6px 0 0', fontWeight: 600 }}>
+                    Official IGR Ready Reckoner Rate: Data unavailable for this parcel unless entered manually above. This is an approximate guidance range only, not an official or legally certified valuation.
+                  </p>
+                )}
                 <ul style={{ margin: '6px 0 0', paddingLeft: '18px' }}>
                   {valuation.factors.map((f, idx) => <li key={idx}>{f}</li>)}
                 </ul>

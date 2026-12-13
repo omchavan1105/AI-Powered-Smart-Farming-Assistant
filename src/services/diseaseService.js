@@ -16,7 +16,7 @@ export const diseaseService = {
       formData.append('file', imageFile);
 
       const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), 10000);
+      const timeoutId = setTimeout(() => controller.abort(), 45000);
 
       const response = await fetch(`${AI_API_BASE_URL}/predict/disease?language=${encodeURIComponent(language)}`, {
         method: 'POST',
@@ -53,9 +53,9 @@ export const diseaseService = {
         confidence: 0,
         crop: cropName || "Unknown",
         severity: "Unknown",
-        symptoms: ["The AI disease detection service is currently offline or unreachable."],
-        recommendedAction: "Please ensure the AI microservice is running at " + AI_API_BASE_URL + " and try again. If the issue persists, consult your local agricultural officer for in-person leaf diagnosis.",
-        prevention: "Start the AI service with: cd ai-service && uvicorn main:app --host 0.0.0.0 --port 8000",
+        symptoms: ["The AI disease detection service is temporarily unreachable or waking up from idle sleep."],
+        recommendedAction: "Please wait 20-30 seconds for the AI engine to wake up and try again. For urgent crop issues, consult your local Krishi Vigyan Kendra (KVK) officer.",
+        prevention: "Ensure clear leaf photos are uploaded once the AI service status indicator turns green.",
         isUncertain: true,
         isRealAI: false
       };
@@ -157,7 +157,7 @@ export const diseaseService = {
   checkHealth: async () => {
     try {
       const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), 3000);
+      const timeoutId = setTimeout(() => controller.abort(), 8000);
       const res = await fetch(`${AI_API_BASE_URL}/health`, { signal: controller.signal });
       clearTimeout(timeoutId);
       if (res.ok) {

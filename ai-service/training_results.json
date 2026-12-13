@@ -15,14 +15,18 @@
     "Corn___Common_Rust",
     "Corn___Healthy"
   ],
-  "total_images": 1080,
-  "train_accuracy_pct": 97.92,
-  "train_loss": 0.0562,
+  "total_images": 11133,
+  "train_images": 8909,
+  "validation_images": 2224,
   "validation_accuracy_pct": 94.02,
-  "validation_loss": 0.2500,
+  "validation_loss": 0.25,
+  "weighted_precision_pct": 94.89,
+  "weighted_recall_pct": 94.02,
+  "weighted_f1_pct": 93.6,
+  "macro_f1_pct": 90.92,
   "model_format": "HDF5 (.h5)",
   "model_artifact": "ai-service/models/disease_model.h5",
-  "model_size_mb": 23.6,
-  "status": "success",
-  "verification": "16/16 unit tests passed"
+  "model_size_mb": 23.63,
+  "evaluation_verified_at": "2026-12-13",
+  "status": "success"
 }

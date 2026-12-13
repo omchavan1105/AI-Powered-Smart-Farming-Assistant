@@ -3,7 +3,20 @@ import { securityService } from './securityService';
 
 const DEMO_STORAGE_KEY = 'krishisetu_demo_land_records';
 const ACCEPTED_DOC_TYPES = ['image/jpeg', 'image/jpg', 'image/png', 'image/webp', 'application/pdf'];
+const ACCEPTED_EXTENSIONS = ['.jpg', '.jpeg', '.png', '.webp', '.pdf'];
 const MAX_FILE_SIZE_MB = 6;
+
+function inferDocMimeType(file) {
+  if (file?.type && ACCEPTED_DOC_TYPES.includes(file.type.toLowerCase())) {
+    return file.type.toLowerCase();
+  }
+  const name = String(file?.name || '').toLowerCase();
+  if (name.endsWith('.pdf')) return 'application/pdf';
+  if (name.endsWith('.png')) return 'image/png';
+  if (name.endsWith('.webp')) return 'image/webp';
+  if (name.endsWith('.jpg') || name.endsWith('.jpeg')) return 'image/jpeg';
+  return '';
+}
 
 function fileToBase64(file) {
   return new Promise((resolve, reject) => {
@@ -24,7 +37,9 @@ export const landService = {
    */
   extract712Document: async (file, language = 'en', farmerId = null) => {
     if (!file) throw new Error('Please select a 7/12 image or PDF file.');
-    if (!ACCEPTED_DOC_TYPES.includes(file.type)) {
+    const resolvedMime = inferDocMimeType(file);
+    const hasAllowedExt = ACCEPTED_EXTENSIONS.some(ext => String(file.name || '').toLowerCase().endsWith(ext));
+    if (!resolvedMime && !hasAllowedExt) {
       throw new Error('Unsupported format. Upload JPG, PNG, WEBP, or PDF.');
     }
     if (file.size > MAX_FILE_SIZE_MB * 1024 * 1024) {
@@ -45,7 +60,7 @@ export const landService = {
     const { data, error } = await supabase.functions.invoke('satbara_ocr', {
       body: {
         imageBase64,
-        mimeType: file.type,
+        mimeType: resolvedMime,
         language
       }
     });

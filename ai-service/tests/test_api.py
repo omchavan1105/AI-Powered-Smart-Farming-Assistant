@@ -107,6 +107,16 @@ def test_corrupt_image():
     assert response.status_code in [400, 415]
 
 
+# 6b. Oversized File (>10MB)
+def test_oversized_file_rejection():
+    oversized_bytes = b"0" * (10 * 1024 * 1024 + 1)
+    response = client.post(
+        "/predict/disease",
+        files={"file": ("too_large.jpg", oversized_bytes, "image/jpeg")}
+    )
+    assert response.status_code == 400
+
+
 # 7. Risk Calculation Endpoint (High Risk)
 def test_risk_calculation_high():
     payload = {

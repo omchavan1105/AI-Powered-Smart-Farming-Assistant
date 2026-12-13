@@ -213,7 +213,7 @@ const DiseaseDetection = () => {
           {!result.isRealAI && (
             <div style={{ background: '#fef3c7', border: '1px solid #fde68a', padding: '12px 18px', borderRadius: '12px', marginBottom: '20px', fontSize: '13px', color: '#92400e', textAlign: 'center', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px' }}>
               <AlertTriangle size={18} />
-              <span>AI microservice is currently offline or unreachable. Please start the Python FastAPI service at <code>localhost:8000</code>.</span>
+              <span>AI microservice is currently offline, unreachable, or waking up from cold start. Please try again in 20-30 seconds.</span>
             </div>
           )}
 

@@ -6,9 +6,35 @@ const DEMO_UNAVAILABLE_MSG = {
   mr: 'लाइव्ह FarmAI वापरण्यासाठी ईमेल खात्याने लॉगिन आवश्यक आहे. तुम्ही सध्या डेमो मोडमध्ये आहात — कृपया साइन आउट करून ईमेल खात्याने लॉग इन करा.'
 };
 
+const CHAT_TIMEOUT_MS = 25000;
+
+function formatSafeChatError(rawError) {
+  const msg = String(rawError || '').toLowerCase();
+  if (msg.includes('message is required')) {
+    return 'Please enter a message before sending.';
+  }
+  if (msg.includes('gemini_api_key is not configured') || msg.includes('not configured')) {
+    return 'FarmAI server configuration incomplete: Gemini API key is not configured.';
+  }
+  if (msg.includes('api_key_invalid') || msg.includes('api key not valid') || msg.includes('permission_denied')) {
+    return 'FarmAI authentication with Gemini failed. Please contact the project administrator.';
+  }
+  if (msg.includes('429') || msg.includes('quota') || msg.includes('resource_exhausted') || msg.includes('high demand')) {
+    return 'FarmAI is currently rate-limited or busy. Please wait a moment and try again.';
+  }
+  if (msg.includes('timeout') || msg.includes('timed out')) {
+    return 'FarmAI request timed out. Please try again.';
+  }
+  return 'FarmAI is temporarily unavailable. Please try again in a moment.';
+}
+
 export const aiService = {
   sendMessage: async (message, context = {}) => {
     const { conversationId, farmerId, language = 'en' } = context;
+
+    if (!message || !String(message).trim()) {
+      throw new Error('Please enter a message before sending.');
+    }
 
     if (farmerId === 'demo-farmer-001') {
       throw new Error(DEMO_UNAVAILABLE_MSG[language] || DEMO_UNAVAILABLE_MSG.en);
@@ -19,14 +45,21 @@ export const aiService = {
       throw new Error(DEMO_UNAVAILABLE_MSG[language] || DEMO_UNAVAILABLE_MSG.en);
     }
 
+    let timeoutId = null;
     try {
-      const { data, error } = await supabase.functions.invoke('farm_ai_chat', {
-        body: { 
-          message, 
-          conversationId, 
+      const invokePromise = supabase.functions.invoke('farm_ai_chat', {
+        body: {
+          message: String(message).trim(),
+          conversationId,
           language: language || 'en'
         }
       });
+
+      const timeoutPromise = new Promise((_, reject) => {
+        timeoutId = setTimeout(() => reject(new Error('Request timed out')), CHAT_TIMEOUT_MS);
+      });
+
+      const { data, error } = await Promise.race([invokePromise, timeoutPromise]);
 
       if (error) {
         console.error("FarmAI invocation error:", error);
@@ -34,18 +67,24 @@ export const aiService = {
       }
 
       if (data && data.success === false) {
-        throw new Error('FarmAI is temporarily busy. Please try again in a moment.');
+        throw new Error(formatSafeChatError(data.error));
       }
 
       return {
         role: data.role || 'assistant',
         content: data.response || data.content,
         conversationId: data.conversationId || conversationId,
+        model: data.model || null,
         isOnlineAI: true
       };
     } catch (edgeErr) {
       console.error("Failed to fetch response from AI:", edgeErr);
+      if (String(edgeErr?.message || '').toLowerCase().includes('timed out')) {
+        throw new Error('FarmAI request timed out. Please try again.');
+      }
       throw edgeErr;
+    } finally {
+      if (timeoutId) clearTimeout(timeoutId);
     }
   },
 

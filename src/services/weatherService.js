@@ -85,37 +85,52 @@ export function generateFarmingImpact(weatherData) {
   return { sprayingAdvisory, irrigationAdvisory, generalAdvisory };
 }
 
+const WEATHER_TIMEOUT_MS = 15000;
+
+async function invokeWeatherApi(query, action) {
+  if (!query || (typeof query === 'string' && !query.trim()) || (typeof query === 'object' && !query.lat && !query.lon && !query.location)) {
+    throw new Error(WEATHER_ERRORS.MISSING_LOCATION);
+  }
+
+  let timeoutId = null;
+  try {
+    const payload = typeof query === 'string' ? { location: query.trim() } : { ...query };
+    payload.action = action;
+
+    const invokePromise = supabase.functions.invoke('weather_api', { body: payload });
+    const timeoutPromise = new Promise((_, reject) => {
+      timeoutId = setTimeout(() => reject(new Error('Weather request timed out')), WEATHER_TIMEOUT_MS);
+    });
+
+    const { data, error } = await Promise.race([invokePromise, timeoutPromise]);
+
+    if (error) {
+      if (error.context && typeof error.context.json === 'function') {
+        const errBody = await error.context.json().catch(() => null);
+        if (errBody?.error) throw new Error(errBody.error);
+      }
+      throw error;
+    }
+
+    if (data?.error) {
+      throw new Error(data.error);
+    }
+
+    return data;
+  } finally {
+    if (timeoutId) clearTimeout(timeoutId);
+  }
+}
+
 // ─── Main Service ────────────────────────────────────────────────────
 export const weatherService = {
   /**
    * Fetches current weather by location string or coordinates {lat, lon}
    */
   getCurrentWeather: async (query) => {
-    if (!query || (typeof query === 'string' && !query.trim()) || (typeof query === 'object' && !query.lat && !query.lon && !query.location)) {
-      throw new Error(WEATHER_ERRORS.MISSING_LOCATION);
-    }
-
     try {
-      const payload = typeof query === 'string' ? { location: query.trim() } : query;
-      payload.action = 'current';
-
-      const { data, error } = await supabase.functions.invoke('weather_api', {
-        body: payload
-      });
-
-      if (error) {
-        if (error.context && typeof error.context.json === 'function') {
-          const errBody = await error.context.json().catch(() => null);
-          if (errBody?.error) throw new Error(errBody.error);
-        }
-        throw error;
-      }
-
-      if (data?.error) {
-        throw new Error(data.error);
-      }
-
-      return data;
+      const data = await invokeWeatherApi(query, 'current');
+      return { ...data, isDemo: false, source: 'OpenWeatherMap Live API' };
     } catch (err) {
       const classified = classifyWeatherError(err);
       console.error(`Weather Service Exception (Current) [${classified.code}]:`, err);
@@ -127,30 +142,8 @@ export const weatherService = {
    * Fetches forecast by location string or coordinates {lat, lon}
    */
   getForecast: async (query) => {
-    if (!query || (typeof query === 'string' && !query.trim()) || (typeof query === 'object' && !query.lat && !query.lon && !query.location)) {
-      throw new Error(WEATHER_ERRORS.MISSING_LOCATION);
-    }
-
     try {
-      const payload = typeof query === 'string' ? { location: query.trim() } : query;
-      payload.action = 'forecast';
-
-      const { data, error } = await supabase.functions.invoke('weather_api', {
-        body: payload
-      });
-
-      if (error) {
-        if (error.context && typeof error.context.json === 'function') {
-          const errBody = await error.context.json().catch(() => null);
-          if (errBody?.error) throw new Error(errBody.error);
-        }
-        throw error;
-      }
-
-      if (data?.error) {
-        throw new Error(data.error);
-      }
-
+      const data = await invokeWeatherApi(query, 'forecast');
       return Array.isArray(data) ? data : [];
     } catch (err) {
       console.error("Weather Service Exception (Forecast):", err);

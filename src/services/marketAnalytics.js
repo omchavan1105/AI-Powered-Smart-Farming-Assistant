@@ -164,6 +164,10 @@ export function enrichMarketItem(item) {
     recommendationExplanation: advice.explanation,
     recommendationFactors: advice.factors,
     recordedDate: item.recorded_date || item.recordedDate || null,
+    unit: item.unit || '₹/Quintal',
+    source: item.source || (item.isDemo ? 'Sample Benchmark' : 'Supabase APMC Database'),
+    isDatabaseSnapshot: item.isDatabaseSnapshot || false,
+    isLive: item.isLive || false,
     isDemo: item.isDemo || false
   };
 }
