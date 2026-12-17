@@ -155,20 +155,29 @@ export const diseaseService = {
     }
   },
 
-  // Check health of Python FastAPI microservice
+  // Check health of Python FastAPI microservice (supports Render free-tier cold starts)
   checkHealth: async () => {
-    try {
+    const attemptPing = async (timeoutMs) => {
       const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), 8000);
-      const res = await fetch(`${AI_API_BASE_URL}/health`, { signal: controller.signal });
-      clearTimeout(timeoutId);
-      if (res.ok) {
-        const data = await res.json();
-        return { isOnline: true, ...data };
+      const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
+      try {
+        const res = await fetch(`${AI_API_BASE_URL}/health`, { signal: controller.signal });
+        if (res.ok) {
+          const data = await res.json();
+          return { isOnline: true, ...data };
+        }
+        return null;
+      } catch {
+        return null;
+      } finally {
+        clearTimeout(timeoutId);
       }
-      return { isOnline: false };
-    } catch (e) {
-      return { isOnline: false };
-    }
+    };
+
+    const first = await attemptPing(25000);
+    if (first) return first;
+    // One cold-start retry for sleeping free-tier containers
+    const retry = await attemptPing(35000);
+    return retry || { isOnline: false };
   }
 };

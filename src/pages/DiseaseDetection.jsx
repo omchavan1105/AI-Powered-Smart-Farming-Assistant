@@ -31,11 +31,16 @@ const DiseaseDetection = () => {
   const [fusionAdvisory, setFusionAdvisory] = useState(null);
   const [detectiveWeather, setDetectiveWeather] = useState(null);
 
-  useEffect(() => {
-    // Ping backend AI microservice health on mount
+  const checkAiHealth = () => {
+    setIsAiOnline(null);
     diseaseService.checkHealth().then(status => {
-      setIsAiOnline(status.isOnline && status.model_loaded);
+      setIsAiOnline(Boolean(status.isOnline && status.model_loaded));
     }).catch(() => setIsAiOnline(false));
+  };
+
+  useEffect(() => {
+    // Ping backend AI microservice health on mount (allows Render cold-start wake)
+    checkAiHealth();
   }, []);
 
   useEffect(() => {
@@ -139,10 +144,21 @@ const DiseaseDetection = () => {
           style={{ marginBottom: 0 }}
         />
         <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-          {isAiOnline === false || (result && !result.isRealAI) ? (
-            <Badge variant="warning" small icon={<Info size={12} />}>
-              AI Service Offline
+          {isAiOnline === null && !result ? (
+            <Badge variant="info" small icon={<Loader2 size={12} style={{ animation: 'spin 1s linear infinite' }} />}>
+              Waking AI Service...
             </Badge>
+          ) : isAiOnline === false || (result && !result.isRealAI) ? (
+            <button
+              type="button"
+              onClick={checkAiHealth}
+              style={{ background: 'none', border: 'none', padding: 0, cursor: 'pointer' }}
+              title="Click to retry AI connection"
+            >
+              <Badge variant="warning" small icon={<RefreshCw size={12} />}>
+                AI Offline (Tap to Wake)
+              </Badge>
+            </button>
           ) : (
             <Badge variant="success" small icon={<CheckCircle size={12} />}>
               PlantVillage Real AI (MobileNetV2)
