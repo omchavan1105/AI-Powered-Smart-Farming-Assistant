@@ -9,6 +9,7 @@ import { enrichMarketItem } from '../services/marketAnalytics';
 import { generateFusionAdvisory } from '../services/fusionAdvisoryEngine';
 import FusionAdvisoryCard from '../components/FusionAdvisoryCard';
 import DiseaseProgressTracker from '../components/DiseaseProgressTracker';
+import CropDetectivePanel from '../components/CropDetectivePanel';
 import { Card, Badge, SectionHeading, DataBadge } from '../components/ui';
 import { UploadCloud, CheckCircle, AlertTriangle, Info, Trash2, RefreshCw, Shield, Loader2, History, AlertCircle, Share2, Activity } from 'lucide-react';
 
@@ -28,6 +29,7 @@ const DiseaseDetection = () => {
   const [showHistory, setShowHistory] = useState(false);
   const [isAiOnline, setIsAiOnline] = useState(null);
   const [fusionAdvisory, setFusionAdvisory] = useState(null);
+  const [detectiveWeather, setDetectiveWeather] = useState(null);
 
   useEffect(() => {
     // Ping backend AI microservice health on mount
@@ -95,6 +97,7 @@ const DiseaseDetection = () => {
           } catch { /* market data optional — skip silently */ }
 
           const weatherData = forecast && forecast.length > 0 ? forecast : currentWeather;
+          setDetectiveWeather(currentWeather || weatherData || null);
           const advisory = generateFusionAdvisory(res, weatherData, marketTrend);
           setFusionAdvisory(advisory);
         } catch {
@@ -238,7 +241,12 @@ const DiseaseDetection = () => {
                 {result.disease === 'Healthy Plant' ? <CheckCircle size={26} style={{ color: '#15803d' }} /> : <AlertTriangle size={24} />} 
                 {result.disease}
               </h2>
-              {result.crop && <span style={{ fontSize: '13px', color: '#627168' }}>Crop Host: <strong>{result.crop}</strong></span>}
+              {result.crop && (
+                <span style={{ fontSize: '13px', color: '#627168' }}>
+                  Crop Host: <strong>{result.crop}</strong>
+                  {result.modelVersion ? ` • Model ${result.modelVersion}` : ''}
+                </span>
+              )}
             </div>
             <div style={{ textAlign: 'right' }}>
               <span style={{ color: '#627168', fontSize: '13px', fontWeight: 'bold', textTransform: 'uppercase' }}>{t('disease.confidence')}</span>
@@ -317,6 +325,15 @@ const DiseaseDetection = () => {
         <FusionAdvisoryCard
           advisory={fusionAdvisory}
           diseaseResult={result}
+          language={language}
+        />
+      )}
+
+      {/* AI Crop Detective — symptom + weather + RAG differential verification */}
+      {result && (
+        <CropDetectivePanel
+          diseaseResult={result}
+          weatherContext={detectiveWeather}
           language={language}
         />
       )}

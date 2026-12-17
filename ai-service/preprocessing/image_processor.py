@@ -1,5 +1,5 @@
 import io
-from typing import Tuple, Optional
+from typing import Tuple, Optional, Dict
 from PIL import Image, ImageOps
 import numpy as np
 
@@ -98,3 +98,20 @@ def preprocess_for_inference(img: Image.Image, target_size: Tuple[int, int] = (2
 
     except Exception as e:
         raise ImagePreprocessingError(f"Failed to normalize and convert image for inference: {str(e)}")
+
+
+def assess_image_quality(img: Image.Image) -> Dict[str, object]:
+    """
+    Detects flat/blank, pitch-dark, or severely overexposed non-leaf images before issuing diagnosis.
+    """
+    arr = np.array(img.resize((112, 112), Image.Resampling.BILINEAR), dtype=np.float32)
+    mean_brightness = float(np.mean(arr))
+    pixel_std = float(np.std(arr))
+
+    if mean_brightness < 18.0:
+        return {"is_valid_visual": False, "reason": "Image is too dark or underexposed for reliable leaf inspection."}
+    if mean_brightness > 245.0:
+        return {"is_valid_visual": False, "reason": "Image is overexposed or blank white."}
+    if pixel_std < 3.0:
+        return {"is_valid_visual": False, "reason": "Image lacks leaf texture or natural color variation (flat/uniform surface)."}
+    return {"is_valid_visual": True, "reason": "ok"}

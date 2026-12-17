@@ -107,7 +107,15 @@ const FarmAI = () => {
         setConversationId(response.conversationId);
       }
 
-      setMessages(prev => [...prev, { role: response.role || 'assistant', content: response.content }]);
+      setMessages(prev => [
+        ...prev,
+        {
+          role: response.role || 'assistant',
+          content: response.content,
+          citations: response.citations || [],
+          grounded: Boolean(response.grounded)
+        }
+      ]);
 
       if (autoSpeak) {
         speakText(response.content);
@@ -398,6 +406,31 @@ const FarmAI = () => {
                 fontSize: '15px'
               }}>
                 {msg.content}
+                {!isUser && msg.citations && msg.citations.length > 0 && (
+                  <div style={{ marginTop: '10px', paddingTop: '8px', borderTop: '1px dashed #d8e5da', fontSize: '11.5px', color: '#475569' }}>
+                    <strong style={{ color: '#166534', display: 'block', marginBottom: '4px' }}>
+                      {language === 'mr' ? 'संदर्भ व आधार:' : language === 'hi' ? 'सत्यापित स्रोत:' : 'Retrieved Agricultural References:'}
+                    </strong>
+                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: '5px' }}>
+                      {msg.citations.map((cit) => (
+                        <span
+                          key={cit.id}
+                          title={cit.title}
+                          style={{
+                            background: '#f0fdf4',
+                            border: '1px solid #bbf7d0',
+                            color: '#166534',
+                            padding: '2px 8px',
+                            borderRadius: '12px',
+                            fontSize: '11px'
+                          }}
+                        >
+                          [{cit.id}] {cit.source}
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+                )}
               </div>
             </div>
           );

@@ -38,6 +38,8 @@ export const diseaseService = {
           recommendedAction: data.recommended_action || '',
           prevention: data.prevention || '',
           isUncertain: data.is_uncertain || false,
+          modelVersion: data.model_version || null,
+          topProbabilities: data.top_probabilities || null,
           isRealAI: true
         };
       } else {

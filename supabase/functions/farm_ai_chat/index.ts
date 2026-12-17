@@ -13,9 +13,9 @@ serve(async (req) => {
   }
 
   try {
-    const { message, conversationId, language } = await req.json()
+    const { message, conversationId, language, retrievedContext, citations } = await req.json()
 
-    if (!message) {
+    if (!message || !String(message).trim()) {
       throw new Error("Message is required");
     }
 
@@ -94,16 +94,24 @@ serve(async (req) => {
     };
     const targetLanguage = languageNameMap[(language || 'en').toLowerCase()] || language || 'English';
 
+    const knowledgeSection = retrievedContext && String(retrievedContext).trim()
+      ? `\nVERIFIED AGRICULTURAL KNOWLEDGE (Retrieved Sources):\n${retrievedContext}\n`
+      : `\nVERIFIED AGRICULTURAL KNOWLEDGE: No exact knowledge-base document matched this specific query. Stay conservative, clearly state any uncertainty, and advise verification with a local KVK / agricultural officer.\n`;
+
     // 3. Prepare Gemini API Request
     const systemPrompt = `You are FarmAI, an expert agricultural assistant for farmers in India.
-Your goal is to provide accurate, easy-to-understand, and practical farming advice.
+Your goal is to provide accurate, practical farming advice grounded strictly in retrieved knowledge and farmer context.
 Crucially, you MUST respond in the following language: ${targetLanguage}.
-Do not pretend to know specific local live weather or live market prices if not explicitly provided in the context; just state that you don't have access to live data if asked, or refer them to the local mandi or weather reports.
-Always recommend consulting local agricultural experts for critical disease or chemical applications.
-Do not invent dosage or statistics.
+
+GROUNDING & UNCERTAINTY RULES:
+1. Prioritize facts from the VERIFIED AGRICULTURAL KNOWLEDGE section below and reference the matching citation ID (e.g. [KB-DIS-01]) when applicable.
+2. Distinguish verified guidance from general tips or uncertainty. If information is outside verified knowledge or missing from Farmer Context, clearly say you are uncertain and recommend consulting the local Krishi Vigyan Kendra (KVK) or agricultural officer.
+3. NEVER invent live weather, live mandi prices, statistics, government scheme amounts, or unverified chemical dosages.
+4. Always prioritize farmer & pollinator safety before suggesting crop protection sprays.
 
 Current Farmer Context:
-${contextString}`;
+${contextString}
+${knowledgeSection}`;
 
     const geminiApiKey = Deno.env.get('GEMINI_API_KEY');
     if (!geminiApiKey) {
@@ -119,7 +127,7 @@ ${contextString}`;
     ];
     const contents = [
       ...formattedHistory,
-      { role: 'user', parts: [{ text: message }] }
+      { role: 'user', parts: [{ text: String(message).trim() }] }
     ];
 
     let aiData: any = null;
@@ -127,40 +135,54 @@ ${contextString}`;
     const attemptErrors: string[] = [];
 
     for (const geminiModel of geminiModels) {
-      const geminiResponse = await fetch(
-        `https://generativelanguage.googleapis.com/v1beta/models/${geminiModel}:generateContent`,
-        {
-          method: 'POST',
-          headers: {
-            'x-goog-api-key': geminiApiKey,
-            'Content-Type': 'application/json',
-          },
-          body: JSON.stringify({
-            systemInstruction: {
-              parts: [{ text: systemPrompt }]
+      const controller = new AbortController();
+      const timeoutHandle = setTimeout(() => controller.abort(), 15000);
+      try {
+        const geminiResponse = await fetch(
+          `https://generativelanguage.googleapis.com/v1beta/models/${geminiModel}:generateContent`,
+          {
+            method: 'POST',
+            headers: {
+              'x-goog-api-key': geminiApiKey,
+              'Content-Type': 'application/json',
             },
-            contents,
-            generationConfig: {
-              maxOutputTokens: 1500,
-            },
-          }),
+            signal: controller.signal,
+            body: JSON.stringify({
+              systemInstruction: {
+                parts: [{ text: systemPrompt }]
+              },
+              contents,
+              generationConfig: {
+                maxOutputTokens: 1500,
+              },
+            }),
+          }
+        );
+
+        aiData = await geminiResponse.json();
+
+        if (geminiResponse.ok && !aiData.error) {
+          usedModel = geminiModel;
+          break;
         }
-      );
 
-      aiData = await geminiResponse.json();
-
-      if (geminiResponse.ok && !aiData.error) {
-        usedModel = geminiModel;
-        break;
+        const errMsg = aiData?.error?.message || `Gemini API error (${geminiResponse.status})`;
+        attemptErrors.push(`[${geminiModel}] ${errMsg}`);
+        const isTransient = geminiResponse.status === 429 || geminiResponse.status === 404 || geminiResponse.status >= 500 || /high demand|unavailable|overloaded/i.test(errMsg);
+        if (!isTransient) {
+          throw new Error(`[${geminiModel}] ${errMsg}`);
+        }
+        aiData = null;
+      } catch (fetchErr: any) {
+        if (fetchErr?.name === 'AbortError') {
+          attemptErrors.push(`[${geminiModel}] Gemini request timeout (15s)`);
+          aiData = null;
+        } else {
+          throw fetchErr;
+        }
+      } finally {
+        clearTimeout(timeoutHandle);
       }
-
-      const errMsg = aiData?.error?.message || `Gemini API error (${geminiResponse.status})`;
-      attemptErrors.push(`[${geminiModel}] ${errMsg}`);
-      const isTransient = geminiResponse.status === 429 || geminiResponse.status === 404 || geminiResponse.status >= 500 || /high demand|unavailable|overloaded/i.test(errMsg);
-      if (!isTransient) {
-        throw new Error(`[${geminiModel}] ${errMsg}`);
-      }
-      aiData = null;
     }
 
     if (!aiData) {
@@ -192,8 +214,19 @@ ${contextString}`;
       content: aiReply
     });
 
+    const safeCitations = Array.isArray(citations) ? citations.slice(0, 3) : [];
+    const grounded = Boolean(retrievedContext && safeCitations.length > 0);
+
     return new Response(
-      JSON.stringify({ success: true, role: 'assistant', response: aiReply, conversationId: activeConversationId, model: usedModel }),
+      JSON.stringify({
+        success: true,
+        role: 'assistant',
+        response: aiReply,
+        conversationId: activeConversationId,
+        model: usedModel,
+        grounded,
+        citations: safeCitations
+      }),
       { headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
     )
   } catch (error) {

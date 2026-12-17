@@ -30,6 +30,7 @@ def test_health_endpoint():
     data = response.json()
     assert data["status"] == "ok"
     assert data["model_loaded"] is True
+    assert "model_version" in data
     assert "confidence_threshold" in data
 
 
@@ -115,6 +116,16 @@ def test_oversized_file_rejection():
         files={"file": ("too_large.jpg", oversized_bytes, "image/jpeg")}
     )
     assert response.status_code == 400
+
+
+def test_dark_and_blank_unknown_image_rejection():
+    dark_bytes = create_synthetic_leaf_image(color=(10, 10, 10), size=(64, 64))
+    res_dark = client.post("/predict/disease?language=en", files={"file": ("dark.jpg", dark_bytes, "image/jpeg")})
+    assert res_dark.status_code == 200
+    d = res_dark.json()
+    assert d["is_uncertain"] is True
+    assert d["disease"] == "Uncertain / Inconclusive"
+    assert "model_version" in d
 
 
 # 7. Risk Calculation Endpoint (High Risk)

@@ -54,10 +54,12 @@ async def health_check():
     """Returns real service and model load status."""
     model_loaded = False
     model_type = None
+    model_version = None
     try:
         model = get_model()
         model_loaded = model is not None and model.pipeline is not None
         model_type = getattr(model, "model_type", None)
+        model_version = getattr(model, "model_version", None)
     except Exception:
         model_loaded = False
 
@@ -67,6 +69,7 @@ async def health_check():
         "version": "1.0.0",
         "model_loaded": model_loaded,
         "model_type": model_type,
+        "model_version": model_version,
         "confidence_threshold": CONFIDENCE_THRESHOLD
     }
 

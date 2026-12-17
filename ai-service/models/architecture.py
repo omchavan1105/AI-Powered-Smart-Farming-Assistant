@@ -6,9 +6,14 @@ Falls back to sklearn + real image features if TensorFlow is unavailable.
 
 import os
 import sys
+import json
 from typing import List, Dict, Tuple, Optional
 import numpy as np
 import joblib
+
+IMAGENET_MEAN = np.array([0.485, 0.456, 0.406], dtype=np.float32)
+IMAGENET_STD = np.array([0.229, 0.224, 0.225], dtype=np.float32)
+DEFAULT_MODEL_VERSION = "2.0.0-mobilenetv2"
 
 # Canonical class list — MUST match training order
 DISEASE_CLASSES: List[str] = [
@@ -125,7 +130,18 @@ class CropDiseaseClassifierModel:
         self.sklearn_pipeline = None
         self.pipeline = None
         self.model_type = None  # 'tensorflow' or 'sklearn'
+        self.model_version = self._read_model_version()
         self._load_model(model_path)
+
+    def _read_model_version(self) -> str:
+        results_path = os.path.join(os.path.dirname(MODELS_DIR), "training_results.json")
+        if os.path.exists(results_path):
+            try:
+                with open(results_path, "r", encoding="utf-8") as fh:
+                    return str(json.load(fh).get("model_version") or DEFAULT_MODEL_VERSION)
+            except Exception:
+                pass
+        return DEFAULT_MODEL_VERSION
 
     def _load_model(self, model_path: Optional[str] = None):
         """Load the best available trained model."""
@@ -182,21 +198,22 @@ class CropDiseaseClassifierModel:
             raise RuntimeError("No model loaded for inference.")
 
     def _predict_tf(self, x: np.ndarray) -> Tuple[str, float, Dict[str, float]]:
-        """TensorFlow MobileNetV2 inference."""
-        import tensorflow as tf
-        
+        """TensorFlow MobileNetV2 inference using [-1, 1] normalization matching v2 training."""
         if x.ndim == 3:
             x = np.expand_dims(x, axis=0)
-        
-        # Convert from NCHW to NHWC for TF
+
+        # Convert from NCHW to NHWC
         x_nhwc = np.transpose(x, (0, 2, 3, 1))
-        
-        probs = self.tf_model.predict(x_nhwc, verbose=0)[0]
+        # Undo ImageNet mean/std to [0, 1] RGB then scale to [-1, 1] (mobilenet_v2.preprocess_input)
+        rgb_01 = np.clip(x_nhwc * IMAGENET_STD + IMAGENET_MEAN, 0.0, 1.0)
+        x_mobilenet = (rgb_01 * 2.0) - 1.0
+
+        probs = self.tf_model.predict(x_mobilenet, verbose=0)[0]
         top_idx = int(np.argmax(probs))
         top_class = self.classes[top_idx]
         top_confidence = float(probs[top_idx])
         all_probs = {self.classes[i]: float(probs[i]) for i in range(len(self.classes))}
-        
+
         return top_class, top_confidence, all_probs
 
     def _predict_sklearn(self, x: np.ndarray) -> Tuple[str, float, Dict[str, float]]:

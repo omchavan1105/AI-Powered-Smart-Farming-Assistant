@@ -1,4 +1,5 @@
 import { supabase } from '../lib/supabase';
+import { retrieveAgriKnowledge } from './ragService';
 
 const DEMO_UNAVAILABLE_MSG = {
   en: 'Live FarmAI requires a signed-in Supabase account. You are currently in Quick Demo mode — please sign out and sign in with an email account to chat with FarmAI.',
@@ -45,13 +46,21 @@ export const aiService = {
       throw new Error(DEMO_UNAVAILABLE_MSG[language] || DEMO_UNAVAILABLE_MSG.en);
     }
 
+    const cleanMsg = String(message).trim();
+    const retrieval = retrieveAgriKnowledge(cleanMsg, { topK: 3 });
+    const retrievedContext = retrieval.chunks.length > 0
+      ? retrieval.chunks.map(c => `[${c.id}] ${c.title} (Source: ${c.source}): ${language === 'mr' ? c.mr : c.en}`).join('\n')
+      : '';
+
     let timeoutId = null;
     try {
       const invokePromise = supabase.functions.invoke('farm_ai_chat', {
         body: {
-          message: String(message).trim(),
+          message: cleanMsg,
           conversationId,
-          language: language || 'en'
+          language: language || 'en',
+          retrievedContext,
+          citations: retrieval.citations
         }
       });
 
@@ -75,6 +84,8 @@ export const aiService = {
         content: data.response || data.content,
         conversationId: data.conversationId || conversationId,
         model: data.model || null,
+        citations: data.citations || retrieval.citations || [],
+        grounded: typeof data.grounded === 'boolean' ? data.grounded : retrieval.isGrounded,
         isOnlineAI: true
       };
     } catch (edgeErr) {

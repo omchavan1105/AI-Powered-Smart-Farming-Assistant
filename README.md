@@ -171,10 +171,10 @@ The disease detection engine trains on the **PlantVillage Benchmark Dataset** co
 9. `Corn___Healthy`
 
 ### Model Architecture & Evaluation Artifacts
-* **Primary Model (`ai-service/models/disease_model.h5`)**: 23.6 MB TensorFlow MobileNetV2 transfer-learning classifier (ImageNet backbone + GlobalAveragePooling2D + Dense classification head) with `CONFIDENCE_THRESHOLD = 0.60` for inconclusive-image protection.
+* **Primary Model (`ai-service/models/disease_model.h5`)**: 9.63 MB (`v2.0.0-mobilenetv2`) TensorFlow MobileNetV2 transfer-learning classifier (ImageNet backbone + BatchNorm + GlobalAveragePooling2D + Dense classification head) with `CONFIDENCE_THRESHOLD = 0.60`, `MARGIN_THRESHOLD = 0.15`, and blank/dark visual quality checks for unknown-image protection, plus **AI Crop Detective** symptom-weather-RAG differential verification.
 * **Fallback Model (`ai-service/models/saved_model.joblib`)**: 28-feature Calibrated ExtraTrees pipeline loaded only if TensorFlow is unavailable.
-* **Evaluation Records (Reconciled 2026-12-13)**:
-  * [`ai-service/MODEL_EVALUATION.md`](ai-service/MODEL_EVALUATION.md) & [`ai-service/training_results.json`](ai-service/training_results.json): Verified directly against `ai-service/models/disease_model.h5` (23.63 MB) across **11,133** real PlantVillage images (8,909 train / 2,224 held-out validation): **94.02%** validation accuracy, **0.2500** validation loss, **94.89%** weighted precision, and **93.60%** weighted F1-score.
+* **Evaluation Records (`v2.0.0-mobilenetv2`, Evaluated 2026-12-17)**:
+  * [`ai-service/MODEL_EVALUATION.md`](ai-service/MODEL_EVALUATION.md) & [`ai-service/training_results.json`](ai-service/training_results.json): Evaluated on **1,668 independent held-out test images** from **11,119** deduplicated PlantVillage images (70/15/15 split; 14 duplicates excluded): **94.90%** test accuracy, **95.09%** weighted precision, **94.77%** weighted F1-score, and **92.54%** macro F1-score.
   * Re-run `python ai-service/train.py` with the PlantVillage dataset under `ai-service/datasets/plantvillage` to retrain or regenerate metrics.
 
 ---
@@ -197,13 +197,15 @@ All user-specific tables enforce strict **Row Level Security (RLS)**:
 ```bash
 pytest ai-service/tests/ -v
 ```
-* Runs 17 tests across `ai-service/tests/test_api.py` and `ai-service/tests/test_inference.py`: `/health`, valid leaf predictions, multilingual outputs (EN/HI/MR), empty/unsupported/corrupt/>10MB file rejection, low-confidence handling, and risk scoring.
+* Runs 18 tests across `ai-service/tests/test_api.py` and `ai-service/tests/test_inference.py`: `/health` (`model_version`), valid leaf predictions, multilingual outputs (EN/HI/MR), empty/unsupported/corrupt/`>10MB` file rejection, dark/blank unknown-image handling, low-confidence handling, and risk scoring.
 
-### 2. Run Automated Frontend Test Suite
+### 2. Run Automated Frontend & RAG/Detective Tests
 ```bash
 npm test
+node tests/evaluate_chatbot.mjs
 ```
-* Uses Node.js built-in test runner (`node --test tests/*.test.js`) with zero extra dependencies to test AES-256-GCM encryption/tamper detection, 7/12 land area/valuation calculations, Farm Copilot, Farm Health Score, 7-Day Action Plan, Fusion Advisory, Market Analytics, and Treatment Cost keys.
+* Runs `18` unit/integration tests (`tests/*.test.js`) covering AES-256-GCM encryption/tamper detection, 7/12 land area/valuation, Farm Copilot, Farm Health Score, 7-Day Action Plan, Fusion Advisory, RAG retrieval, AI Crop Detective safety guards, Market Analytics, and Treatment Keys.
+* Evaluates **108 reviewed English/Marathi agricultural questions** (`tests/chatbot_eval_dataset.json`): achieved **100.0% Recall@3** (`108/108`) and **87.96% Recall@1** (`95/108`) across Disease, Soil, Irrigation, Fertilizer, Pest, and Weather.
 
 ### 3. Run Production Frontend Build Test
 ```bash
