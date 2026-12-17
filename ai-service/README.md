@@ -1,3 +1,12 @@
+---
+title: KrishiSetu AI Service
+emoji: 🌿
+colorFrom: green
+colorTo: emerald
+sdk: docker
+app_port: 7860
+---
+
 # KrishiSetu AI/ML Microservice
 
 FastAPI microservice for crop disease classification, confidence calibration, and agricultural risk analytics.

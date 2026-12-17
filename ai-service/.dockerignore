@@ -1,0 +1,12 @@
+__pycache__/
+*.py[cod]
+.pytest_cache/
+venv/
+.venv/
+datasets/plantvillage/
+datasets/pv_repo/
+datasets/raw/
+datasets/*.zip
+datasets/*.tar.gz
+models/disease_model_v1_backup.h5
+tests/
