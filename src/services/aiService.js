@@ -1,5 +1,6 @@
 import { supabase } from '../lib/supabase';
 import { retrieveAgriKnowledge } from './ragService';
+import { formatSafeChatError, extractInvokeErrorPayload } from './aiErrorHelper';
 
 const DEMO_UNAVAILABLE_MSG = {
   en: 'Live FarmAI requires a signed-in Supabase account. You are currently in Quick Demo mode — please sign out and sign in with an email account to chat with FarmAI.',
@@ -7,27 +8,9 @@ const DEMO_UNAVAILABLE_MSG = {
   mr: 'लाइव्ह FarmAI वापरण्यासाठी ईमेल खात्याने लॉगिन आवश्यक आहे. तुम्ही सध्या डेमो मोडमध्ये आहात — कृपया साइन आउट करून ईमेल खात्याने लॉग इन करा.'
 };
 
-const CHAT_TIMEOUT_MS = 25000;
+const CHAT_TIMEOUT_MS = 30000;
 
-function formatSafeChatError(rawError) {
-  const msg = String(rawError || '').toLowerCase();
-  if (msg.includes('message is required')) {
-    return 'Please enter a message before sending.';
-  }
-  if (msg.includes('gemini_api_key is not configured') || msg.includes('not configured')) {
-    return 'FarmAI server configuration incomplete: Gemini API key is not configured.';
-  }
-  if (msg.includes('api_key_invalid') || msg.includes('api key not valid') || msg.includes('permission_denied')) {
-    return 'FarmAI authentication with Gemini failed. Please contact the project administrator.';
-  }
-  if (msg.includes('429') || msg.includes('quota') || msg.includes('resource_exhausted') || msg.includes('high demand')) {
-    return 'FarmAI is currently rate-limited or busy. Please wait a moment and try again.';
-  }
-  if (msg.includes('timeout') || msg.includes('timed out')) {
-    return 'FarmAI request timed out. Please try again.';
-  }
-  return 'FarmAI is temporarily unavailable. Please try again in a moment.';
-}
+export { formatSafeChatError };
 
 export const aiService = {
   sendMessage: async (message, context = {}) => {
@@ -71,12 +54,19 @@ export const aiService = {
       const { data, error } = await Promise.race([invokePromise, timeoutPromise]);
 
       if (error) {
-        console.error("FarmAI invocation error:", error);
-        throw new Error('Unable to reach FarmAI right now. Please try again in a moment.');
+        const parsedErr = await extractInvokeErrorPayload(error);
+        console.error('FarmAI invocation error:', error, parsedErr);
+        const detail = parsedErr?.error || error.message;
+        const errCode = parsedErr?.code || '';
+        throw new Error(formatSafeChatError(detail, errCode));
       }
 
       if (data && data.success === false) {
-        throw new Error(formatSafeChatError(data.error));
+        throw new Error(formatSafeChatError(data.error, data.code));
+      }
+
+      if (!data?.response && !data?.content) {
+        throw new Error('FarmAI returned an empty response. Please try again.');
       }
 
       return {
@@ -84,14 +74,15 @@ export const aiService = {
         content: data.response || data.content,
         conversationId: data.conversationId || conversationId,
         model: data.model || null,
+        responseId: data.responseId || null,
         citations: data.citations || retrieval.citations || [],
         grounded: typeof data.grounded === 'boolean' ? data.grounded : retrieval.isGrounded,
         isOnlineAI: true
       };
     } catch (edgeErr) {
-      console.error("Failed to fetch response from AI:", edgeErr);
+      console.error('Failed to fetch response from AI:', edgeErr);
       if (String(edgeErr?.message || '').toLowerCase().includes('timed out')) {
-        throw new Error('FarmAI request timed out. Please try again.');
+        throw new Error('FarmAI request timed out while waiting for Google Gemini. Please try again.');
       }
       throw edgeErr;
     } finally {
@@ -107,15 +98,15 @@ export const aiService = {
         .select('*')
         .eq('conversation_id', conversationId)
         .order('created_at', { ascending: true });
-        
+
       if (error) throw error;
       return data || [];
     } catch (err) {
-      console.error("Error fetching history:", err);
+      console.error('Error fetching history:', err);
       return [];
     }
   },
-  
+
   getRecentConversations: async (farmerId) => {
     if (!farmerId || farmerId === 'demo-farmer-001') return [];
     try {
@@ -125,11 +116,11 @@ export const aiService = {
         .eq('farmer_id', farmerId)
         .order('created_at', { ascending: false })
         .limit(10);
-        
+
       if (error) throw error;
       return data || [];
     } catch (err) {
-      console.error("Error fetching conversations:", err);
+      console.error('Error fetching conversations:', err);
       return [];
     }
   }

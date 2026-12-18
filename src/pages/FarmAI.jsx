@@ -123,7 +123,7 @@ const FarmAI = () => {
     } catch (err) {
       console.error("FarmAI error:", err);
       const errorMsg = err.message || t('ai.errorMessage');
-      setMessages(prev => [...prev, { role: 'assistant', content: errorMsg }]);
+      setMessages(prev => [...prev, { role: 'assistant', content: errorMsg, isError: true }]);
     } finally {
       setLoading(false);
     }
@@ -366,9 +366,10 @@ const FarmAI = () => {
       }}>
         {messages.map((msg, idx) => {
           const isUser = msg.role === 'user';
+          const isError = Boolean(msg.isError);
           return (
             <div key={idx} style={{ display: 'flex', justifyContent: isUser ? 'flex-end' : 'flex-start', alignItems: 'flex-end', gap: '8px' }}>
-              {!isUser && (
+              {!isUser && !isError && (
                 <button
                   onClick={() => speakText(msg.content)}
                   title="Read response aloud"
@@ -397,14 +398,20 @@ const FarmAI = () => {
                 borderRadius: '16px',
                 borderBottomRightRadius: isUser ? '4px' : '16px',
                 borderBottomLeftRadius: !isUser ? '4px' : '16px',
-                background: isUser ? '#15803d' : 'white',
-                color: isUser ? 'white' : '#17351f',
+                background: isUser ? '#15803d' : isError ? '#fef2f2' : 'white',
+                color: isUser ? 'white' : isError ? '#991b1b' : '#17351f',
                 boxShadow: '0 2px 8px rgba(0,0,0,0.04)',
-                border: !isUser ? '1px solid #e5eee7' : 'none',
+                border: isUser ? 'none' : isError ? '1px solid #fecaca' : '1px solid #e5eee7',
                 lineHeight: 1.5,
                 whiteSpace: 'pre-wrap',
                 fontSize: '15px'
               }}>
+                {isError && (
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontWeight: 700, fontSize: '13px', marginBottom: '4px' }}>
+                    <AlertCircle size={15} />
+                    <span>{language === 'mr' ? 'अडचण आली' : language === 'hi' ? 'त्रुटि' : 'Request Error'}</span>
+                  </div>
+                )}
                 {msg.content}
                 {!isUser && msg.citations && msg.citations.length > 0 && (
                   <div style={{ marginTop: '10px', paddingTop: '8px', borderTop: '1px dashed #d8e5da', fontSize: '11.5px', color: '#475569' }}>

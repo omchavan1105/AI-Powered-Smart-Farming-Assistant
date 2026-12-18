@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 200" width="320" height="200" role="img" aria-label="Chilli">
+  <defs>
+    <linearGradient id="bg-chilli" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#fef2f2"/>
+      <stop offset="100%" stop-color="#fecaca"/>
+    </linearGradient>
+  </defs>
+  <rect width="320" height="200" rx="18" fill="url(#bg-chilli)"/>
+  <circle cx="275" cy="36" r="52" fill="#ffffff" opacity="0.35"/>
+  <circle cx="45" cy="175" r="46" fill="#ffffff" opacity="0.28"/>
+  
+        <path d="M162 56 C162 46, 172 42, 178 44" stroke="#15803d" stroke-width="5" stroke-linecap="round" fill="none"/>
+        <path d="M150 66 C172 62, 186 88, 176 122 C168 144, 144 156, 134 148 C146 132, 152 106, 148 76 Z" fill="#b91c1c"/>
+</svg>
