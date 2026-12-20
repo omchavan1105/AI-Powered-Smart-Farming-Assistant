@@ -121,17 +121,21 @@ serve(async (req) => {
     }
 
     // 3. Fetch Farmer Profile, Active Crops, Soil Test & Conversation History in parallel
-    const [profileRes, cropsRes, soilRes, historyRes] = await Promise.all([
+    const [profileRes, cropsRes, soilRes, historyRes, syncStatusRes, marketHistoryRes] = await Promise.all([
       supabaseClient.from('farmer_profiles').select('*').eq('id', farmerId).maybeSingle(),
       supabaseClient.from('farmer_crops').select('*').eq('farmer_id', farmerId).eq('status', 'active'),
       supabaseClient.from('soil_records').select('*').eq('farmer_id', farmerId).order('tested_at', { ascending: false }).limit(1).maybeSingle(),
-      supabaseClient.from('ai_messages').select('role, content').eq('conversation_id', activeConversationId).order('created_at', { ascending: true }).limit(20)
+      supabaseClient.from('ai_messages').select('role, content').eq('conversation_id', activeConversationId).order('created_at', { ascending: true }).limit(20),
+      supabaseClient.from('market_sync_status').select('status, last_successful_at, latest_arrival_date, source').eq('id', 'agmarknet_daily').maybeSingle(),
+      supabaseClient.from('market_price_history').select('state, district, market, commodity, variety, grade, arrival_date, min_price, max_price, modal_price, price_unit, source').order('arrival_date', { ascending: false }).limit(150)
     ])
 
     const profile = profileRes.data
     const crops = cropsRes.data || []
     const soil = soilRes.data
     const history = historyRes.data || []
+    const marketSyncStatus = syncStatusRes.data
+    const rawMarketRows = marketHistoryRes.data || []
 
     const contextParts: string[] = []
     if (profile) {
@@ -150,6 +154,67 @@ serve(async (req) => {
     const contextString = contextParts.length > 0
       ? contextParts.join(' | ')
       : 'No saved farm profile details yet.'
+
+    // Build verified AGMARKNET market summary for Market / Mandi / Bajarbhav queries
+    const lowerMessage = cleanMessage.toLowerCase()
+    const farmerStateLower = String(profile?.state || '').trim().toLowerCase()
+    const farmerDistrictLower = String(profile?.district || '').trim().toLowerCase()
+    const activeCropNames = crops.map((c: any) => String(c.crop_name || '').trim().toLowerCase()).filter(Boolean)
+
+    let marketKnowledgeSection = ''
+    if (rawMarketRows.length === 0) {
+      marketKnowledgeSection = `\nVERIFIED AGMARKNET MARKET RECORDS:\nNo verified mandi records are currently stored in the database (sync status: ${marketSyncStatus?.status || 'never_synced'}). If the user asks about mandi/market prices, clearly state that current verified AGMARKNET market data is unavailable right now and never invent prices.\n`
+    } else {
+      // Prioritize rows matching query terms, farmer state/district, or active crops
+      const scoredRows = rawMarketRows.map((row: any) => {
+        const com = String(row.commodity || '').toLowerCase()
+        const mkt = String(row.market || '').toLowerCase()
+        const dist = String(row.district || '').toLowerCase()
+        const st = String(row.state || '').toLowerCase()
+        let score = 0
+        if (com && lowerMessage.includes(com)) score += 10
+        if (mkt && lowerMessage.includes(mkt)) score += 8
+        if (dist && lowerMessage.includes(dist)) score += 6
+        if (activeCropNames.some((c) => com.includes(c) || c.includes(com))) score += 5
+        if (farmerDistrictLower && dist === farmerDistrictLower) score += 4
+        if (farmerStateLower && st === farmerStateLower) score += 2
+        return { row, score }
+      })
+
+      scoredRows.sort((a: any, b: any) => {
+        if (b.score !== a.score) return b.score - a.score
+        return String(b.row.arrival_date).localeCompare(String(a.row.arrival_date))
+      })
+
+      // Group top relevant series to include genuine historical deltas when available
+      const seriesMap = new Map<string, any[]>()
+      for (const { row } of scoredRows) {
+        const key = `${row.commodity}||${row.variety}||${row.market}||${row.price_unit}`
+        if (!seriesMap.has(key)) {
+          if (seriesMap.size >= 18) continue
+          seriesMap.set(key, [])
+        }
+        seriesMap.get(key)!.push(row)
+      }
+
+      const marketLines: string[] = []
+      for (const rowsForSeries of seriesMap.values()) {
+        rowsForSeries.sort((a, b) => String(b.arrival_date).localeCompare(String(a.arrival_date)))
+        const latest = rowsForSeries[0]
+        const prev = rowsForSeries.find((r) => r.arrival_date !== latest.arrival_date) || null
+        let trendNote = 'single recorded date (no prior arrival history yet)'
+        if (prev && Number(prev.modal_price) > 0) {
+          const delta = Number(latest.modal_price) - Number(prev.modal_price)
+          const pct = Math.round((delta / Number(prev.modal_price)) * 1000) / 10
+          trendNote = `prior ${prev.arrival_date}: ₹${prev.modal_price} (${delta >= 0 ? '+' : ''}₹${delta}, ${pct >= 0 ? '+' : ''}${pct}%)`
+        }
+        marketLines.push(
+          `- ${latest.commodity} (${latest.variety}) @ ${latest.market}, ${latest.district}, ${latest.state} | Date: ${latest.arrival_date} | Modal: ₹${latest.modal_price} (${latest.price_unit}), Min-Max: ₹${latest.min_price}-₹${latest.max_price} | History: ${trendNote}`
+        )
+      }
+
+      marketKnowledgeSection = `\nVERIFIED AGMARKNET MARKET RECORDS (Source: ${marketSyncStatus?.source || 'AGMARKNET / data.gov.in'}, Latest Stored Date: ${marketSyncStatus?.latest_arrival_date || rawMarketRows[0].arrival_date}):\n${marketLines.join('\n')}\n`
+    }
 
     const languageNameMap: Record<string, string> = {
       en: 'English',
@@ -192,12 +257,12 @@ CORE CAPABILITIES & BEHAVIOR:
 1. Language: Respond in ${targetLanguage} by default. If the user writes clearly in Marathi, Hindi, or English, reply naturally in that language.
 2. Scope: Answer BOTH agriculture-related questions (crops, seeds, soil, irrigation, pests, diseases, planning, post-harvest) AND general questions (everyday topics, explanations, calculations, general knowledge, weather concepts, government procedures, conversational follow-ups) thoroughly, clearly, and naturally.
 3. Conversation & Follow-ups: Maintain full continuity with the prior conversation history. Answer follow-up questions directly using earlier context without repeating everything from scratch.
-4. Farmer Context: Use the authenticated farmer's saved profile below when relevant to the question (e.g., crop choice, sowing timing, soil or irrigation advice). Do not force farm details into unrelated general questions.
-5. Honesty & Safety: Never fabricate live weather readings, live mandi prices, or unverified chemical pesticide dosages. For high-risk chemical sprays or critical crop emergencies, advise verifying exact label dosage with the local Krishi Vigyan Kendra (KVK) or agriculture officer and prioritizing pollinator safety.
+4. Farmer Context: Use the authenticated farmer's saved profile below when relevant to the question (e.g., crop choice, sowing timing, soil, irrigation, or nearby mandis in their state/district). Do not force farm details into unrelated general questions.
+5. Honesty, Market Prices & Safety: Never fabricate live weather readings, live mandi prices, or unverified chemical pesticide dosages. For market/mandi price questions, use ONLY the VERIFIED AGMARKNET MARKET RECORDS block below: always mention the exact Arrival Date, Market/District, Variety, Modal/Min/Max price and unit (₹/Quintal), compare mandis and explain trends only when comparable historical records exist, and explicitly tell the farmer when data for their crop, mandi, or today's date is unavailable. For high-risk chemical sprays or critical crop emergencies, advise verifying exact label dosage with the local Krishi Vigyan Kendra (KVK) or agriculture officer and prioritizing pollinator safety.
 
 Authenticated Farmer Context:
 ${contextString}
-${knowledgeSection}`
+${marketKnowledgeSection}${knowledgeSection}`
 
     const contents = buildGeminiContents(history, cleanMessage)
 

@@ -2,41 +2,8 @@ import { supabase } from '../lib/supabase';
 import { SEED_CROP_CATALOG, CROP_TO_MARKET_NAMES } from '../data/seedCropCatalog.js';
 import { buildGrowingStages } from '../data/cropStagesBuilder.js';
 
-/**
- * Known APMC-to-District mapping for rows in `market_prices` that pre-date
- * the optional `district` column.
- */
-const MARKET_DISTRICT_MAP = {
-  'pune apmc': 'Pune',
-  'lasalgaon': 'Nashik',
-  'lasalgaon apmc': 'Nashik',
-  'latur': 'Latur',
-  'latur apmc': 'Latur',
-  'amravati': 'Amravati',
-  'amravati apmc': 'Amravati',
-  'khanna apmc': 'Ludhiana',
-  'indore apmc': 'Indore',
-  'karnal apmc': 'Karnal'
-};
-
-/**
- * Offline demo sample fallback — ONLY used when explicitly opted-in, and strictly
- * badged `isDemo: true, isLive: false`. Never fabricated for unsupported crops.
- */
-const SAMPLE_DEMO_MANDI_PRICES = [
-  { id: 'demo-mp-1', crop_name: 'Tomato', market_name: 'Pune APMC', district: 'Pune', state: 'Maharashtra', min_price: 3800, max_price: 4800, modal_price: 4500, recorded_date: '2026-08-11', unit: '₹/Quintal', source: 'Offline Sample Benchmark (Demo)', isDemo: true, isDatabaseSnapshot: false, isLive: false },
-  { id: 'demo-mp-2', crop_name: 'Onion', market_name: 'Lasalgaon APMC', district: 'Nashik', state: 'Maharashtra', min_price: 2100, max_price: 2400, modal_price: 2250, recorded_date: '2026-08-11', unit: '₹/Quintal', source: 'Offline Sample Benchmark (Demo)', isDemo: true, isDatabaseSnapshot: false, isLive: false },
-  { id: 'demo-mp-3', crop_name: 'Soybean', market_name: 'Latur APMC', district: 'Latur', state: 'Maharashtra', min_price: 4050, max_price: 4350, modal_price: 4200, recorded_date: '2026-08-11', unit: '₹/Quintal', source: 'Offline Sample Benchmark (Demo)', isDemo: true, isDatabaseSnapshot: false, isLive: false },
-  { id: 'demo-mp-4', crop_name: 'Cotton', market_name: 'Amravati APMC', district: 'Amravati', state: 'Maharashtra', min_price: 6900, max_price: 7250, modal_price: 7100, recorded_date: '2026-08-11', unit: '₹/Quintal', source: 'Offline Sample Benchmark (Demo)', isDemo: true, isDatabaseSnapshot: false, isLive: false },
-  { id: 'demo-mp-5', crop_name: 'Wheat', market_name: 'Khanna APMC', district: 'Ludhiana', state: 'Punjab', min_price: 2275, max_price: 2380, modal_price: 2320, recorded_date: '2026-08-11', unit: '₹/Quintal', source: 'Offline Sample Benchmark (Demo)', isDemo: true, isDatabaseSnapshot: false, isLive: false },
-  { id: 'demo-mp-6', crop_name: 'Gram (Chana)', market_name: 'Indore APMC', district: 'Indore', state: 'Madhya Pradesh', min_price: 5750, max_price: 6150, modal_price: 6000, recorded_date: '2026-08-11', unit: '₹/Quintal', source: 'Offline Sample Benchmark (Demo)', isDemo: true, isDatabaseSnapshot: false, isLive: false },
-  { id: 'demo-mp-7', crop_name: 'Rice (Paddy)', market_name: 'Karnal APMC', district: 'Karnal', state: 'Haryana', min_price: 2180, max_price: 2320, modal_price: 2260, recorded_date: '2026-08-11', unit: '₹/Quintal', source: 'Offline Sample Benchmark (Demo)', isDemo: true, isDatabaseSnapshot: false, isLive: false }
-];
-
 function inferDistrict(row) {
-  if (row.district) return row.district;
-  const key = String(row.market_name || '').trim().toLowerCase();
-  return MARKET_DISTRICT_MAP[key] || null;
+  return row.district || null;
 }
 
 function normalizeDbCropRow(row, catalogFallbackMap) {
@@ -134,17 +101,12 @@ export const seedCropService = {
   },
 
   /**
-   * Fetch harvested crop market prices from Supabase `market_prices` for a crop,
-   * supporting State, District, and Market filters.
-   *
-   * Strict truthfulness:
-   * - Supabase rows are tagged `isDatabaseSnapshot: true, isDemo: false, isLive: false`
-   * - Offline demo rows are ONLY returned if `includeDemoSample === true` and
-   *   strictly badged `isDemo: true, isLive: false`
-   * - When no records exist for a crop, returns `isUnavailable: true`
+   * Fetch harvested crop market prices from verified `market_price_history`
+   * (AGMARKNET / data.gov.in), supporting State, District, and Market filters.
+   * Zero demo prices returned in production flow.
    */
   getCropMarketPrices: async (cropSlugOrName, options = {}) => {
-    const { state = '', district = '', market = '', includeDemoSample = false } = options;
+    const { state = '', district = '', market = '' } = options;
     const slug = String(cropSlugOrName || '').trim().toLowerCase();
     const candidateNames = CROP_TO_MARKET_NAMES[slug] || [cropSlugOrName].filter(Boolean);
 
@@ -153,68 +115,41 @@ export const seedCropService = {
 
     try {
       const { data, error } = await supabase
-        .from('market_prices')
+        .from('market_price_history')
         .select('*')
-        .order('recorded_date', { ascending: false });
+        .order('arrival_date', { ascending: false })
+        .limit(500);
 
       if (error) {
         queryError = true;
       } else if (Array.isArray(data)) {
         rawRecords = data
           .filter((row) => {
-            const rowCrop = String(row.crop_name || '').trim().toLowerCase();
+            const rowCrop = String(row.commodity || '').trim().toLowerCase();
             return candidateNames.some(
               (cand) => rowCrop === cand.toLowerCase() || rowCrop.includes(cand.toLowerCase())
             );
           })
           .map((row) => ({
             id: row.id,
-            cropName: row.crop_name,
-            market: row.market_name,
+            cropName: row.commodity,
+            variety: row.variety || 'FAQ',
+            market: row.market,
             district: inferDistrict(row),
             state: row.state || null,
             minPrice: row.min_price != null ? Number(row.min_price) : null,
             maxPrice: row.max_price != null ? Number(row.max_price) : null,
             modalPrice: row.modal_price != null ? Number(row.modal_price) : null,
-            recordedDate: row.recorded_date || null,
-            unit: '₹/Quintal',
-            source: row.source || 'Supabase APMC Snapshot',
+            recordedDate: row.arrival_date || null,
+            unit: row.price_unit || '₹/Quintal',
+            source: row.source || 'AGMARKNET / data.gov.in',
             isDatabaseSnapshot: true,
             isDemo: false,
-            isLive: false
+            isLive: true
           }));
       }
     } catch (err) {
       queryError = true;
-    }
-
-    // Only use offline sample benchmark if DB failed or user explicitly requested sample preview
-    if (rawRecords.length === 0 && (includeDemoSample || queryError)) {
-      const demoMatches = SAMPLE_DEMO_MANDI_PRICES.filter((row) => {
-        const rowCrop = row.crop_name.toLowerCase();
-        return candidateNames.some(
-          (cand) => rowCrop === cand.toLowerCase() || rowCrop.includes(cand.toLowerCase())
-        );
-      }).map((row) => ({
-        id: row.id,
-        cropName: row.crop_name,
-        market: row.market_name,
-        district: row.district,
-        state: row.state,
-        minPrice: row.min_price,
-        maxPrice: row.max_price,
-        modalPrice: row.modal_price,
-        recordedDate: row.recorded_date,
-        unit: row.unit,
-        source: row.source,
-        isDatabaseSnapshot: false,
-        isDemo: true,
-        isLive: false
-      }));
-
-      if (includeDemoSample) {
-        rawRecords = demoMatches;
-      }
     }
 
     const availableStates = [...new Set(rawRecords.map((r) => r.state).filter(Boolean))].sort();
@@ -239,34 +174,36 @@ export const seedCropService = {
       availableDistricts,
       availableMarkets,
       isUnavailable: finalRecords.length === 0,
-      hasDemoRecords: finalRecords.some((r) => r.isDemo),
-      hasDatabaseSnapshot: finalRecords.some((r) => r.isDatabaseSnapshot),
+      hasDemoRecords: false,
+      hasDatabaseSnapshot: finalRecords.length > 0,
       queryError
     };
   },
 
   /**
-   * Fetch all available market snapshots once as a slug -> latest record map for Crop Comparison.
+   * Fetch all available verified market snapshots once as a slug -> latest record map for Crop Comparison.
    */
   getComparisonPriceMap: async () => {
     const map = {};
     try {
       const { data, error } = await supabase
-        .from('market_prices')
+        .from('market_price_history')
         .select('*')
-        .order('recorded_date', { ascending: false });
+        .order('arrival_date', { ascending: false })
+        .limit(500);
 
       if (!error && Array.isArray(data) && data.length > 0) {
         for (const [slug, names] of Object.entries(CROP_TO_MARKET_NAMES)) {
           const match = data.find((row) =>
-            names.some((n) => String(row.crop_name || '').toLowerCase() === n.toLowerCase())
+            names.some((n) => String(row.commodity || '').toLowerCase() === n.toLowerCase())
           );
           if (match) {
             map[slug] = {
               modalPrice: match.modal_price,
-              market: match.market_name,
+              market: match.market,
               state: match.state,
-              recordedDate: match.recorded_date,
+              recordedDate: match.arrival_date,
+              unit: match.price_unit || '₹/Quintal',
               isDemo: false
             };
           }

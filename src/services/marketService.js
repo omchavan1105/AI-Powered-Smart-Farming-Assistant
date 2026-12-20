@@ -1,88 +1,155 @@
 import { supabase } from '../lib/supabase';
-import { enrichMarketItem, generateSellHoldAdvice, calculateTrend } from './marketAnalytics';
-
-/**
- * Reference APMC baseline dataset used ONLY if Supabase database query fails.
- * Fixed reference date (never fabricates today's date) and flagged isDemo: true.
- */
-const BASELINE_MARKET_PRICES = [
-  { id: '1', crop_name: "Tomato", market_name: "Pune APMC", state: "Maharashtra", min_price: 3800, max_price: 4800, modal_price: 4500, recorded_date: "2026-08-11", unit: "₹/Quintal", source: "Sample Benchmark (Offline)", isDemo: true, isLive: false },
-  { id: '2', crop_name: "Onion", market_name: "Lasalgaon APMC", state: "Maharashtra", min_price: 2100, max_price: 2400, modal_price: 2250, recorded_date: "2026-08-11", unit: "₹/Quintal", source: "Sample Benchmark (Offline)", isDemo: true, isLive: false },
-  { id: '3', crop_name: "Soybean", market_name: "Latur APMC", state: "Maharashtra", min_price: 4050, max_price: 4350, modal_price: 4200, recorded_date: "2026-08-11", unit: "₹/Quintal", source: "Sample Benchmark (Offline)", isDemo: true, isLive: false },
-  { id: '4', crop_name: "Cotton", market_name: "Amravati APMC", state: "Maharashtra", min_price: 6900, max_price: 7250, modal_price: 7100, recorded_date: "2026-08-11", unit: "₹/Quintal", source: "Sample Benchmark (Offline)", isDemo: true, isLive: false },
-  { id: '5', crop_name: "Wheat", market_name: "Khanna APMC", state: "Punjab", min_price: 2275, max_price: 2380, modal_price: 2320, recorded_date: "2026-08-11", unit: "₹/Quintal", source: "Sample Benchmark (Offline)", isDemo: true, isLive: false },
-  { id: '6', crop_name: "Gram (Chana)", market_name: "Indore APMC", state: "Madhya Pradesh", min_price: 5750, max_price: 6150, modal_price: 6000, recorded_date: "2026-08-11", unit: "₹/Quintal", source: "Sample Benchmark (Offline)", isDemo: true, isLive: false },
-  { id: '7', crop_name: "Rice (Paddy)", market_name: "Karnal APMC", state: "Haryana", min_price: 2180, max_price: 2320, modal_price: 2260, recorded_date: "2026-08-11", unit: "₹/Quintal", source: "Sample Benchmark (Offline)", isDemo: true, isLive: false }
-];
+import {
+  computeComparableHistory,
+  evaluateFreshness,
+  calculateTrend,
+  generateSellHoldAdvice,
+  AGMARKNET_RESOURCE_ID,
+  AGMARKNET_SOURCE_LABEL,
+} from './marketAnalytics';
 
 export const marketService = {
   /**
-   * Fetch market prices from Supabase `market_prices` snapshot table.
-   * Explicitly tags DB records (`isDatabaseSnapshot: true`, `isLive: false`) so stored
-   * snapshots are never misrepresented as a live external Agmarknet feed.
+   * Fetch verified government mandi price history and sync metadata from Supabase.
+   * Zero demo/mock/hardcoded fallbacks.
+   */
+  getMarketDashboardData: async (filters = {}) => {
+    const {
+      state = '',
+      district = '',
+      market = '',
+      commodity = '',
+      variety = '',
+      limit = 1000,
+    } = filters;
+
+    let query = supabase
+      .from('market_price_history')
+      .select('*')
+      .order('arrival_date', { ascending: false })
+      .order('commodity', { ascending: true })
+      .limit(limit);
+
+    if (state.trim()) query = query.ilike('state', state.trim());
+    if (district.trim()) query = query.ilike('district', district.trim());
+    if (market.trim()) query = query.ilike('market', market.trim());
+    if (commodity.trim()) query = query.ilike('commodity', `%${commodity.trim()}%`);
+    if (variety.trim()) query = query.ilike('variety', variety.trim());
+
+    const [recordsRes, syncRes] = await Promise.all([
+      query,
+      supabase
+        .from('market_sync_status')
+        .select('*')
+        .eq('id', 'agmarknet_daily')
+        .maybeSingle(),
+    ]);
+
+    if (recordsRes.error) {
+      throw new Error(recordsRes.error.message || 'Failed to load verified market history.');
+    }
+
+    const rawRecords = recordsRes.data || [];
+    const { latestItems, historyBySeries } = computeComparableHistory(rawRecords);
+    const syncStatus = syncRes.data || {
+      id: 'agmarknet_daily',
+      resource_id: AGMARKNET_RESOURCE_ID,
+      source: AGMARKNET_SOURCE_LABEL,
+      status: 'never_synced',
+    };
+
+    const latestArrivalDate =
+      syncStatus?.latest_arrival_date || latestItems[0]?.arrivalDate || null;
+    const freshness = evaluateFreshness(latestArrivalDate);
+
+    return {
+      rawRecords,
+      latestItems,
+      historyBySeries,
+      syncStatus,
+      freshness,
+      source: AGMARKNET_SOURCE_LABEL,
+      resourceId: AGMARKNET_RESOURCE_ID,
+    };
+  },
+
+  /**
+   * Backward-compatible array fetcher used by Dashboard and Fusion Advisory.
+   * Queries verified AGMARKNET `market_price_history` only (no demo prices).
    */
   getMarketPrices: async (cropName = '', state = '', options = {}) => {
-    const { allowBaselineFallback = true } = options;
     try {
-      let query = supabase
-        .from('market_prices')
-        .select('*')
-        .order('recorded_date', { ascending: false });
-
-      if (cropName && cropName.trim()) {
-        query = query.ilike('crop_name', `%${cropName.trim()}%`);
-      }
-
-      if (state && state.trim()) {
-        query = query.ilike('state', `%${state.trim()}%`);
-      }
-
-      const { data, error } = await query;
-
-      if (error) {
-        console.warn("Could not query Supabase market_prices table:", error.message);
-        return allowBaselineFallback ? filterAndEnrichBaseline(cropName, state) : [];
-      }
-
-      if (data && data.length > 0) {
-        return data.map(item =>
-          enrichMarketItem({
-            ...item,
-            unit: '₹/Quintal',
-            source: 'Supabase APMC Database',
-            isDatabaseSnapshot: true,
-            isLive: false,
-            isDemo: false
-          })
-        );
-      }
-
-      return allowBaselineFallback && !cropName && !state
-        ? filterAndEnrichBaseline(cropName, state)
-        : [];
-
+      const { latestItems } = await marketService.getMarketDashboardData({
+        commodity: cropName || '',
+        state: state || '',
+        limit: options?.limit || 500,
+      });
+      return latestItems;
     } catch (err) {
-      console.warn("Market Service exception:", err);
-      return allowBaselineFallback ? filterAndEnrichBaseline(cropName, state) : [];
+      console.warn('Verified market_price_history query failed:', err?.message || err);
+      return [];
     }
   },
 
   /**
-   * Get specific Sell / Hold advice for a given crop and market price
+   * Invoke Supabase Edge Function `get_market_prices` to sync live records from AGMARKNET / data.gov.in.
+   */
+  syncMarketPrices: async (params = {}) => {
+    const {
+      state = '',
+      district = '',
+      market = '',
+      commodity = '',
+      forceRefresh = true,
+      action = 'sync',
+    } = params;
+
+    const { data, error } = await supabase.functions.invoke('get_market_prices', {
+      body: {
+        action,
+        forceRefresh,
+        syncIfStale: action === 'query',
+        state,
+        district,
+        market,
+        commodity,
+      },
+    });
+
+    if (error) {
+      let detail = error.message || 'Failed to synchronize market prices.';
+      let code = 'SYNC_ERROR';
+      try {
+        if (error.context && typeof error.context.json === 'function') {
+          const errJson = await error.context.json();
+          if (errJson?.error) detail = errJson.error;
+          if (errJson?.code) code = errJson.code;
+        }
+      } catch {
+        // Use fallback error message
+      }
+      const err = new Error(detail);
+      err.code = code;
+      throw err;
+    }
+
+    if (data?.error) {
+      const err = new Error(data.error);
+      err.code = data.code || 'SYNC_ERROR';
+      throw err;
+    }
+
+    return data;
+  },
+
+  /**
+   * Get specific Sell / Hold advice for a given crop and verified market price.
    */
   getCropAdvice: (crop, currentPrice, previousPrice, minPrice, maxPrice) => {
-    const trend = calculateTrend(currentPrice, previousPrice);
+    const hasHistory = previousPrice !== null && previousPrice !== undefined;
+    const trend = hasHistory
+      ? calculateTrend(currentPrice, previousPrice)
+      : { direction: 'no_history', percentChange: null, absoluteChange: null };
     return generateSellHoldAdvice(crop, currentPrice, previousPrice, trend, minPrice, maxPrice);
-  }
+  },
 };
-
-function filterAndEnrichBaseline(cropName, state) {
-  let list = [...BASELINE_MARKET_PRICES];
-  if (cropName && cropName.trim()) {
-    list = list.filter(p => p.crop_name.toLowerCase().includes(cropName.toLowerCase()));
-  }
-  if (state && state.trim()) {
-    list = list.filter(p => p.state.toLowerCase().includes(state.toLowerCase()));
-  }
-  return list.map(item => enrichMarketItem(item));
-}
