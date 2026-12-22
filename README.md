@@ -39,11 +39,11 @@
 | **🔍 Disease Detection** | Upload plant leaf photos for MobileNetV2 deep-learning classification, 60% confidence thresholding, longitudinal progress tracking, and cost-tiered treatments. |
 | **🚜 My Farm** | Manage acreage, soil type, irrigation setup, village location, and active crop cycles. |
 | **🌤️ Weather & Impact** | Live weather and forecast via Supabase Edge Function (`weather_api` → OpenWeatherMap) with deterministic spraying/irrigation advisories. |
-| **📈 Mandi Market Prices** | APMC rates from Supabase `market_prices` (with clearly labeled baseline fallback), % price trends, and Sell/Hold action signals. |
+| **📈 Mandi Market Prices** | Live AGMARKNET (`data.gov.in`) integration via `mandi_prices` Edge Function (`DATA_GOV_IN_API_KEY`) with Crop/State/District/Market/Date filters and transparent Cached DB (`market_prices`) fallback. |
 | **🧪 Soil Health Analysis** | NPK, pH, and moisture evaluation with ICAR 0–100 benchmark scoring, fertilizer recommendations, and irrigation alerts. |
 | **📄 7/12 OCR & Land Valuation** | Upload 7/12 (सातबारा उतारा) photo/PDF for multimodal OCR extraction, Ha/Acre/Guntha valuation, and AES-256-GCM encrypted vault storage. |
 | **🔐 AES-256-GCM Security** | Client-side Web Crypto AES-256-GCM + PBKDF2-SHA256 encryption protecting sensitive 7/12 PII alongside Supabase Auth JWTs and PostgreSQL RLS. |
-| **🤖 FarmAI Assistant** | Multilingual agricultural chat & Web Speech voice assistant (STT + TTS) backed by `farm_ai_chat` Edge Function and conversation history. |
+| **🤖 FarmAI Assistant** | Multilingual agricultural RAG chat & Web Speech voice assistant backed by Gemini (`farm_ai_chat`) with ICAR/MPKV source citations and history. |
 | **🏛️ Government Schemes** | Filterable directory of PM-KISAN, PMFBY, KCC, SMAM, and state welfare schemes with verified `.gov.in` portal links. |
 | **📊 Yield & Profit Estimator** | Rule-based ICAR crop yield, production cost, and net profit calculator based on acreage, crop variety, and growth stage. |
 | **🔔 Smart Alert Center** | Multi-stream notifications for weather extremes, disease diagnoses, soil deficits, and market movements, plus 1-tap WhatsApp sharing. |
@@ -171,11 +171,20 @@ The disease detection engine trains on the **PlantVillage Benchmark Dataset** co
 9. `Corn___Healthy`
 
 ### Model Architecture & Evaluation Artifacts
-* **Primary Model (`ai-service/models/disease_model.h5`)**: 9.63 MB (`v2.0.0-mobilenetv2`) TensorFlow MobileNetV2 transfer-learning classifier (ImageNet backbone + BatchNorm + GlobalAveragePooling2D + Dense classification head) with `CONFIDENCE_THRESHOLD = 0.60`, `MARGIN_THRESHOLD = 0.15`, and blank/dark visual quality checks for unknown-image protection, plus **AI Crop Detective** symptom-weather-RAG differential verification.
+* **Primary Model (`ai-service/models/disease_model.h5`)**: 9.63 MB (`v2.1.0-mobilenetv2`) TensorFlow MobileNetV2 transfer-learning classifier (ImageNet backbone + BatchNorm + GlobalAveragePooling2D + Dense classification head) with `CONFIDENCE_THRESHOLD = 0.60`, `MARGIN_THRESHOLD = 0.15`, and blank/dark visual quality checks for unknown-image protection, plus **AI Crop Detective** symptom-weather-RAG differential verification.
 * **Fallback Model (`ai-service/models/saved_model.joblib`)**: 28-feature Calibrated ExtraTrees pipeline loaded only if TensorFlow is unavailable.
-* **Evaluation Records (`v2.0.0-mobilenetv2`, Evaluated 2026-12-17)**:
-  * [`ai-service/MODEL_EVALUATION.md`](ai-service/MODEL_EVALUATION.md) & [`ai-service/training_results.json`](ai-service/training_results.json): Evaluated on **1,668 independent held-out test images** from **11,119** deduplicated PlantVillage images (70/15/15 split; 14 duplicates excluded): **94.90%** test accuracy, **95.09%** weighted precision, **94.77%** weighted F1-score, and **92.54%** macro F1-score.
+* **Evaluation Records (`v2.1.0-mobilenetv2`, Evaluated 2026-12-22)**:
+  * [`ai-service/MODEL_EVALUATION.md`](ai-service/MODEL_EVALUATION.md) & [`ai-service/training_results.json`](ai-service/training_results.json): Evaluated on **1,668 independent held-out test images** from **11,119** deduplicated PlantVillage images (70/15/15 split; 14 duplicates excluded): **97.48%** test accuracy, **97.54%** weighted precision, **97.47%** weighted F1-score, **96.86%** macro F1-score, `100.00%` `Potato___Healthy` recall, and `86.67%` `Tomato___Early_Blight` recall.
+  * Local checkpoint backups preserved as `disease_model_v1_backup.h5` & `disease_model_v2_backup.h5`.
   * Re-run `python ai-service/train.py` with the PlantVillage dataset under `ai-service/datasets/plantvillage` to retrain or regenerate metrics.
+
+---
+
+## 📖 Additional Documentation
+* [`REAL_DATA_AUDIT.md`](REAL_DATA_AUDIT.md) — Live vs. Cached DB vs. Rule-Based vs. Unavailable provenance audit.
+* [`AI_CHATBOT_DOCUMENTATION.md`](AI_CHATBOT_DOCUMENTATION.md) — FarmAI RAG knowledge base, retrieval engine, and 108-question EN/MR evaluation.
+* [`SUPABASE_GEMINI_SETUP.md`](SUPABASE_GEMINI_SETUP.md) — Gemini API & Supabase Edge Function secret deployment steps.
+* [`API_CONFIGURATION.md`](API_CONFIGURATION.md) — Complete environment variables, secrets, and endpoint map.
 
 ---
 
@@ -204,7 +213,7 @@ pytest ai-service/tests/ -v
 npm test
 node tests/evaluate_chatbot.mjs
 ```
-* Runs `18` unit/integration tests (`tests/*.test.js`) covering AES-256-GCM encryption/tamper detection, 7/12 land area/valuation, Farm Copilot, Farm Health Score, 7-Day Action Plan, Fusion Advisory, RAG retrieval, AI Crop Detective safety guards, Market Analytics, and Treatment Keys.
+* Runs `20` unit/integration tests (`tests/*.test.js`) covering AES-256-GCM encryption/tamper detection, 7/12 land area/valuation, Farm Copilot, Farm Health Score, 7-Day Action Plan, Fusion Advisory, RAG retrieval, AI Crop Detective safety guards, AGMARKNET/Cached Market provenance, and Treatment Keys.
 * Evaluates **108 reviewed English/Marathi agricultural questions** (`tests/chatbot_eval_dataset.json`): achieved **100.0% Recall@3** (`108/108`) and **87.96% Recall@1** (`95/108`) across Disease, Soil, Irrigation, Fertilizer, Pest, and Weather.
 
 ### 3. Run Production Frontend Build Test
@@ -232,7 +241,7 @@ npm run build
 
 ## 12. Project Boundaries & MVP Limitations
 * **Weather**: Live OpenWeatherMap integration via Supabase Edge Function `weather_api` (`OPENWEATHER_API_KEY` verified active in Supabase Secrets); surfaces an honest error/retry UI if unreachable.
-* **Market Prices**: Reads APMC snapshot records from Supabase `market_prices` (currently dated `2026-08-11`), clearly badged **`Database Snapshot (Supabase)`** because no live external Agmarknet/data.gov.in API feed is connected; falls back to an explicit unavailable state on the Market page when empty/offline.
+* **Market Prices**: Integrates official AGMARKNET daily mandi prices (`api.data.gov.in` resource `9ef84268-d588-465a-a308-a864a43d0070`) via Supabase Edge Function `mandi_prices` when `DATA_GOV_IN_API_KEY` is configured in Supabase Secrets; falls back cleanly to cached Supabase `market_prices` records (`Cached Historical DB`) or explicit `"Data Currently Unavailable"` — never presenting cached/historical prices as live.
 * **Yield & Cost Estimator**: Uses deterministic regional ICAR benchmark averages ($\text{Acreage} \times \text{BenchmarkYield} \times \text{Rate}$) rather than a trained ML regression model.
 * **FarmAI & 7/12 OCR**: Verified live via Supabase Edge Functions `farm_ai_chat` and `satbara_ocr` using `GEMINI_API_KEY` (`gemini-3.5-flash-lite`); requires an authenticated user session.
 * **AES-256-GCM Vault Key Management**: Client-side Web Crypto PBKDF2-SHA256 (`100,000` iterations) + AES-256-GCM protects `survey_gat_no`, `khata_no`, and `owner_name`. Passphrases are never stored on servers; losing the passphrase makes encrypted PII unrecoverable.

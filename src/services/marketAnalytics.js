@@ -150,7 +150,9 @@ export function enrichMarketItem(item) {
   return {
     id: item.id,
     crop: item.crop_name || item.crop,
+    variety: item.variety || null,
     market: item.market_name || item.market,
+    district: item.district || null,
     state: item.state || null,
     currentPrice,
     previousPrice,

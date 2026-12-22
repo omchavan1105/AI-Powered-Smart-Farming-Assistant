@@ -6,6 +6,15 @@ const corsHeaders = {
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
 }
 
+const SERVER_FALLBACK_KB = [
+  { id: 'KB-DIS-01', kw: ['early blight', 'alternaria', 'target', 'लवकर करपा', 'करपा'], text: '[KB-DIS-01 ICAR-IIHR/MPKV]: Alternaria solani causes dark brown target-board concentric rings on older lower leaves. Remove infected lower leaves, use drip irrigation, avoid overhead spray, consult KVK before fungicide use.' },
+  { id: 'KB-DIS-02', kw: ['late blight', 'phytophthora', 'white mold', 'उशिरा करपा', 'पांढरी बुरशी'], text: '[KB-DIS-02 ICAR-CPRI]: Phytophthora infestans thrives in cool humid >80% RH weather with water-soaked lesions and morning white underside mold. Avoid wet-field handling, improve drainage, seek KVK fungicide advice.' },
+  { id: 'KB-SOIL-01', kw: ['ph', 'acidic', 'alkaline', 'lime', 'gypsum', 'माती', 'सामू'], text: '[KB-SOIL-01 ICAR-IISS]: Optimal soil pH is 6.0-7.5. Below 5.5 use agricultural lime per buffer pH; above 8.2 use gypsum + FYM + drainage.' },
+  { id: 'KB-IRR-01', kw: ['drip', 'irrigation', 'waterlogging', 'ठिबक', 'सिंचन', 'पाणी'], text: '[KB-IRR-01 ICAR-NCID]: Drip irrigation saves 40-60% water and lowers foliar blight; avoid standing water >24 hours and skip irrigation when heavy rain is forecast.' },
+  { id: 'KB-FERT-01', kw: ['npk', 'urea', 'dap', 'fertilizer', 'खत', 'युरिया'], text: '[KB-FERT-01 ICAR]: Apply full P/K as basal dose and split Urea N in 2-3 stages based on Soil Health Card; excess nitrogen attracts pests/blight.' },
+  { id: 'KB-WTH-01', kw: ['wind', 'spray', 'rain', 'फवारणी', 'वारा', 'पाऊस'], text: '[KB-WTH-01 IMD GKMS]: Avoid spraying when wind >15-20 km/h or rain is expected within 4-6 hours; spray calm early morning or evening.' }
+];
+
 serve(async (req) => {
   // Handle CORS preflight requests
   if (req.method === 'OPTIONS') {
@@ -94,8 +103,19 @@ serve(async (req) => {
     };
     const targetLanguage = languageNameMap[(language || 'en').toLowerCase()] || language || 'English';
 
-    const knowledgeSection = retrievedContext && String(retrievedContext).trim()
-      ? `\nVERIFIED AGRICULTURAL KNOWLEDGE (Retrieved Sources):\n${retrievedContext}\n`
+    let resolvedKnowledge = retrievedContext && String(retrievedContext).trim() ? String(retrievedContext).trim() : '';
+    const autoServerCitations: any[] = [];
+    if (!resolvedKnowledge) {
+      const qLow = String(message).toLowerCase();
+      const matched = SERVER_FALLBACK_KB.filter(k => k.kw.some(w => qLow.includes(w))).slice(0, 3);
+      if (matched.length > 0) {
+        resolvedKnowledge = matched.map(m => m.text).join('\n');
+        matched.forEach(m => autoServerCitations.push({ id: m.id, title: m.id, source: 'Server ICAR/IMD KB' }));
+      }
+    }
+
+    const knowledgeSection = resolvedKnowledge
+      ? `\nVERIFIED AGRICULTURAL KNOWLEDGE (Retrieved Sources):\n${resolvedKnowledge}\n`
       : `\nVERIFIED AGRICULTURAL KNOWLEDGE: No exact knowledge-base document matched this specific query. Stay conservative, clearly state any uncertainty, and advise verification with a local KVK / agricultural officer.\n`;
 
     // 3. Prepare Gemini API Request
@@ -214,8 +234,8 @@ ${knowledgeSection}`;
       content: aiReply
     });
 
-    const safeCitations = Array.isArray(citations) ? citations.slice(0, 3) : [];
-    const grounded = Boolean(retrievedContext && safeCitations.length > 0);
+    const safeCitations = Array.isArray(citations) && citations.length > 0 ? citations.slice(0, 3) : autoServerCitations;
+    const grounded = Boolean(resolvedKnowledge && safeCitations.length > 0);
 
     return new Response(
       JSON.stringify({

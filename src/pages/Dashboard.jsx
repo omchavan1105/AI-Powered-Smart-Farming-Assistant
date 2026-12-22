@@ -218,7 +218,7 @@ const Dashboard = () => {
           iconColor="#b45309"
           label={t('dashboard.mandiPrice')}
           value={marketPrice ? `₹${marketPrice.currentPrice}/Q` : null}
-          subtitle={marketPrice ? `${marketPrice.market} (${marketPrice.crop}) • ${marketPrice.isDemo ? 'Sample' : `DB ${marketPrice.recordedDate || 'Snapshot'}`}` : null}
+          subtitle={marketPrice ? `${marketPrice.market} (${marketPrice.crop}) • ${marketPrice.isLive ? 'Live AGMARKNET' : `Cached ${marketPrice.recordedDate || 'DB'}`}` : null}
           subtitleColor={marketPrice?.isDemo ? '#92400e' : '#b45309'}
           isUnavailable={!marketPrice}
           unavailableText={t('dashboard.dataUnavailable')}

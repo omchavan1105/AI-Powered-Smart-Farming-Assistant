@@ -10,15 +10,14 @@
 - **Status:** Verified live against OpenWeatherMap via `weather_api` Edge Function (`OPENWEATHER_API_KEY` configured in Supabase Secrets).
 - **Verified Behaviors:** Current weather (`Pune, IN`), 6-day forecast, and invalid-city `400 city not found` classification tested live. Shows `Live Weather (OpenWeather)` badge and city search bar on load, or honest error/retry UI if unreachable.
 
-## 2. Market / Mandi Prices — STORED DATABASE SNAPSHOT + EXPLICIT BOUNDARIES
-- **Files:** `src/services/marketService.js`, `src/services/marketAnalytics.js`, `src/pages/MarketPrices.jsx`
-- **Status:** Queries Supabase `market_prices` table (currently contains 4 APMC rows recorded on `2026-08-11`).
-- **Truthfulness Guard:** Explicitly labeled **`Database Snapshot (Supabase)`** with a clear banner stating that no external live Agmarknet/data.gov.in API feed is connected, displays recorded date, source, and `₹/Quintal` unit, and displays `"Data Currently Unavailable"` on the Market page if DB/API returns no records. Deterministic Sell/Hold calculations use zero randomness.
+## 2. Market / Mandi Prices — LIVE AGMARKNET API READY + CACHED DB TRANSPARENCY
+- **Files:** `supabase/functions/mandi_prices/index.ts`, `src/services/marketService.js`, `src/services/marketAnalytics.js`, `src/pages/MarketPrices.jsx`
+- **Status:** Implemented `mandi_prices` Supabase Edge Function calling official Government of India AGMARKNET (`api.data.gov.in/resource/9ef84268-d588-465a-a308-a864a43d0070`) with Crop, State, District, Market, and Date filters (`DATA_GOV_IN_API_KEY` secret). Falls back cleanly to cached Supabase `market_prices` rows (`2026-08-11`) labeled **`Cached Historical DB (Supabase)`** when `DATA_GOV_IN_API_KEY` is not yet configured/deployed, or **`Data Currently Unavailable`** when unreachable. Never invents market prices.
 
-## 3. Crop Disease Detection — IMPROVED `v2.0.0-mobilenetv2` & AI CROP DETECTIVE
+## 3. Crop Disease Detection — IMPROVED `v2.1.0-mobilenetv2` & AI CROP DETECTIVE
 - **Files:** `src/services/diseaseService.js`, `src/services/cropDetectiveEngine.js`, `src/components/CropDetectivePanel.jsx`, `src/pages/DiseaseDetection.jsx`, `ai-service/main.py`, `ai-service/models/architecture.py`, `ai-service/preprocessing/image_processor.py`, `ai-service/prediction/disease_classifier.py`, `ai-service/models/disease_model.h5`
-- **Status:** Upgraded to `v2.0.0-mobilenetv2` (`9.63 MB`) trained on 11,119 deduplicated PlantVillage images (70/15/15 split; 14 duplicates removed). Independent held-out test accuracy: **`94.90%`**, weighted F1: **`94.77%`**, `Tomato___Early_Blight` recall improved from `52.50%` to **`75.33%`**.
-- **Truthfulness & Safety Guards:** Fixed train–serve `[-1, 1]` preprocessing skew, added visual blank/dark/flat image rejection + margin/confidence thresholds (`<60%` confidence or `<15%` margin returns `Uncertain / Inconclusive`), added `model_version`, and integrated **AI Crop Detective** combining MobileNetV2 + farmer symptoms + weather + RAG citations (never confirms uncertain or symptom-conflicting scans).
+- **Status:** Upgraded to `v2.1.0-mobilenetv2` (`9.63 MB`) trained on 11,119 deduplicated PlantVillage images (70/15/15 split; 14 duplicates removed) with targeted train-only oversampling on weak classes. Independent held-out test accuracy (`1,668` unseen images): **`97.48%`**, weighted F1: **`97.47%`**, macro F1: **`96.86%`**, `Potato___Healthy` recall: **`100.00%`** (up from `56.52%`), `Tomato___Early_Blight` recall: **`86.67%`** (up from `52.50%` in v1 / `75.33%` in v2).
+- **Truthfulness & Safety Guards:** Fixed train–serve `[-1, 1]` preprocessing skew, added visual blank/dark/flat image rejection + margin/confidence thresholds (`<60%` confidence or `<15%` margin returns `Uncertain / Inconclusive`), added `model_version`, added cold-start retry + `Waking AI Service...` status, and integrated **AI Crop Detective**.
 
 ## 4. FarmAI Assistant — GEMINI API + AGRI KNOWLEDGE RAG VERIFIED
 - **Files:** `src/data/agriKnowledgeBase.js`, `src/services/ragService.js`, `src/services/aiService.js`, `src/pages/FarmAI.jsx`, `supabase/functions/farm_ai_chat/index.ts`

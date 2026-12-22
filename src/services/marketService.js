@@ -1,70 +1,144 @@
 import { supabase } from '../lib/supabase';
 import { enrichMarketItem, generateSellHoldAdvice, calculateTrend } from './marketAnalytics';
 
-/**
- * Reference APMC baseline dataset used ONLY if Supabase database query fails.
- * Fixed reference date (never fabricates today's date) and flagged isDemo: true.
- */
-const BASELINE_MARKET_PRICES = [
-  { id: '1', crop_name: "Tomato", market_name: "Pune APMC", state: "Maharashtra", min_price: 3800, max_price: 4800, modal_price: 4500, recorded_date: "2026-08-11", unit: "₹/Quintal", source: "Sample Benchmark (Offline)", isDemo: true, isLive: false },
-  { id: '2', crop_name: "Onion", market_name: "Lasalgaon APMC", state: "Maharashtra", min_price: 2100, max_price: 2400, modal_price: 2250, recorded_date: "2026-08-11", unit: "₹/Quintal", source: "Sample Benchmark (Offline)", isDemo: true, isLive: false },
-  { id: '3', crop_name: "Soybean", market_name: "Latur APMC", state: "Maharashtra", min_price: 4050, max_price: 4350, modal_price: 4200, recorded_date: "2026-08-11", unit: "₹/Quintal", source: "Sample Benchmark (Offline)", isDemo: true, isLive: false },
-  { id: '4', crop_name: "Cotton", market_name: "Amravati APMC", state: "Maharashtra", min_price: 6900, max_price: 7250, modal_price: 7100, recorded_date: "2026-08-11", unit: "₹/Quintal", source: "Sample Benchmark (Offline)", isDemo: true, isLive: false },
-  { id: '5', crop_name: "Wheat", market_name: "Khanna APMC", state: "Punjab", min_price: 2275, max_price: 2380, modal_price: 2320, recorded_date: "2026-08-11", unit: "₹/Quintal", source: "Sample Benchmark (Offline)", isDemo: true, isLive: false },
-  { id: '6', crop_name: "Gram (Chana)", market_name: "Indore APMC", state: "Madhya Pradesh", min_price: 5750, max_price: 6150, modal_price: 6000, recorded_date: "2026-08-11", unit: "₹/Quintal", source: "Sample Benchmark (Offline)", isDemo: true, isLive: false },
-  { id: '7', crop_name: "Rice (Paddy)", market_name: "Karnal APMC", state: "Haryana", min_price: 2180, max_price: 2320, modal_price: 2260, recorded_date: "2026-08-11", unit: "₹/Quintal", source: "Sample Benchmark (Offline)", isDemo: true, isLive: false }
-];
+const MANDI_TIMEOUT_MS = 12000;
+
+async function fetchLiveAgmarknet(filters = {}) {
+  const { crop = '', state = '', district = '', market = '', arrivalDate = '', limit = 50 } = filters;
+  let timeoutId = null;
+  try {
+    const invokePromise = supabase.functions.invoke('mandi_prices', {
+      body: { crop, state, district, market, arrivalDate, limit }
+    });
+    const timeoutPromise = new Promise((_, reject) => {
+      timeoutId = setTimeout(() => reject(new Error('AGMARKNET request timed out')), MANDI_TIMEOUT_MS);
+    });
+    const { data, error } = await Promise.race([invokePromise, timeoutPromise]);
+    if (error) {
+      return { ok: false, code: 'FUNCTION_UNAVAILABLE', error: error.message || 'Live mandi endpoint unavailable' };
+    }
+    if (!data || data.success === false) {
+      return { ok: false, code: data?.code || 'UPSTREAM_UNAVAILABLE', error: data?.error || 'Live mandi feed unavailable' };
+    }
+    const items = (data.records || []).map(rec => enrichMarketItem({ ...rec, isLive: true, isDatabaseSnapshot: false, isDemo: false }));
+    return { ok: true, items, total: data.total || items.length, source: data.source || 'AGMARKNET (data.gov.in Live API)' };
+  } catch (err) {
+    return { ok: false, code: 'NETWORK_OR_TIMEOUT', error: err?.message || 'Network error reaching live mandi API' };
+  } finally {
+    if (timeoutId) clearTimeout(timeoutId);
+  }
+}
+
+async function fetchCachedSupabaseMandi(filters = {}) {
+  const { crop = '', state = '', district = '', market = '', arrivalDate = '' } = filters;
+  let query = supabase
+    .from('market_prices')
+    .select('*')
+    .order('recorded_date', { ascending: false });
+
+  if (crop && crop.trim()) query = query.ilike('crop_name', `%${crop.trim()}%`);
+  if (state && state.trim()) query = query.ilike('state', `%${state.trim()}%`);
+  if (market && market.trim()) query = query.ilike('market_name', `%${market.trim()}%`);
+  if (arrivalDate && arrivalDate.trim()) query = query.eq('recorded_date', arrivalDate.trim());
+
+  const { data, error } = await query;
+  if (error) throw error;
+
+  let rows = data || [];
+  // Optional client filter by district if DB schema has no district column
+  if (district && district.trim()) {
+    const dLower = district.trim().toLowerCase();
+    rows = rows.filter(r =>
+      String(r.district || r.market_name || '').toLowerCase().includes(dLower)
+    );
+  }
+
+  return rows.map(item =>
+    enrichMarketItem({
+      ...item,
+      unit: '₹/Quintal',
+      source: 'Cached Historical DB (Supabase market_prices)',
+      isDatabaseSnapshot: true,
+      isLive: false,
+      isDemo: false
+    })
+  );
+}
 
 export const marketService = {
   /**
-   * Fetch market prices from Supabase `market_prices` snapshot table.
-   * Explicitly tags DB records (`isDatabaseSnapshot: true`, `isLive: false`) so stored
-   * snapshots are never misrepresented as a live external Agmarknet feed.
+   * Primary detailed fetch returning both records and explicit provenance metadata.
+   * Priority:
+   *  1. Live AGMARKNET API via `mandi_prices` Edge Function (requires DATA_GOV_IN_API_KEY secret)
+   *  2. Cached historical snapshot in Supabase `market_prices` table (clearly badged cached)
+   *  3. Unavailable state (never fabricates fake live prices)
    */
-  getMarketPrices: async (cropName = '', state = '', options = {}) => {
-    const { allowBaselineFallback = true } = options;
-    try {
-      let query = supabase
-        .from('market_prices')
-        .select('*')
-        .order('recorded_date', { ascending: false });
-
-      if (cropName && cropName.trim()) {
-        query = query.ilike('crop_name', `%${cropName.trim()}%`);
-      }
-
-      if (state && state.trim()) {
-        query = query.ilike('state', `%${state.trim()}%`);
-      }
-
-      const { data, error } = await query;
-
-      if (error) {
-        console.warn("Could not query Supabase market_prices table:", error.message);
-        return allowBaselineFallback ? filterAndEnrichBaseline(cropName, state) : [];
-      }
-
-      if (data && data.length > 0) {
-        return data.map(item =>
-          enrichMarketItem({
-            ...item,
-            unit: '₹/Quintal',
-            source: 'Supabase APMC Database',
-            isDatabaseSnapshot: true,
-            isLive: false,
-            isDemo: false
-          })
-        );
-      }
-
-      return allowBaselineFallback && !cropName && !state
-        ? filterAndEnrichBaseline(cropName, state)
-        : [];
-
-    } catch (err) {
-      console.warn("Market Service exception:", err);
-      return allowBaselineFallback ? filterAndEnrichBaseline(cropName, state) : [];
+  getMarketPricesDetailed: async (filters = {}) => {
+    const live = await fetchLiveAgmarknet(filters);
+    if (live.ok) {
+      return {
+        items: live.items,
+        meta: {
+          mode: 'live',
+          sourceLabel: 'Live AGMARKNET (data.gov.in)',
+          message: live.items.length === 0
+            ? 'Connected to live AGMARKNET feed, but no arrivals matched your active filters.'
+            : null,
+          liveErrorCode: null
+        }
+      };
     }
+
+    try {
+      const dbItems = await fetchCachedSupabaseMandi(filters);
+      if (dbItems.length > 0) {
+        const needsKey = live.code === 'API_KEY_NOT_CONFIGURED' || live.code === 'FUNCTION_UNAVAILABLE';
+        return {
+          items: dbItems,
+          meta: {
+            mode: 'cached_db',
+            sourceLabel: 'Cached Historical DB (Supabase)',
+            liveErrorCode: live.code,
+            message: needsKey
+              ? 'Live AGMARKNET API key (DATA_GOV_IN_API_KEY) / Edge Function is not active yet — displaying cached historical database records.'
+              : `Live AGMARKNET API temporarily unavailable (${live.error}). Displaying cached historical database records.`
+          }
+        };
+      }
+
+      return {
+        items: [],
+        meta: {
+          mode: 'unavailable',
+          sourceLabel: 'Data Currently Unavailable',
+          liveErrorCode: live.code,
+          message: 'No live AGMARKNET data and no cached Supabase records match your query.'
+        }
+      };
+    } catch (dbErr) {
+      console.error('Market DB fallback failed:', dbErr);
+      return {
+        items: [],
+        meta: {
+          mode: 'unavailable',
+          sourceLabel: 'Data Currently Unavailable',
+          liveErrorCode: live.code,
+          message: 'Mandi price data is currently unavailable because both live AGMARKNET and database services could not be reached.'
+        }
+      };
+    }
+  },
+
+  /**
+   * Backward-compatible array interface for Dashboard, DiseaseDetection, and Alerts.
+   */
+  getMarketPrices: async (cropName = '', state = '', extra = {}) => {
+    const { items } = await marketService.getMarketPricesDetailed({
+      crop: cropName,
+      state,
+      ...(typeof extra === 'object' ? extra : {})
+    });
+    return items;
   },
 
   /**
@@ -75,14 +149,3 @@ export const marketService = {
     return generateSellHoldAdvice(crop, currentPrice, previousPrice, trend, minPrice, maxPrice);
   }
 };
-
-function filterAndEnrichBaseline(cropName, state) {
-  let list = [...BASELINE_MARKET_PRICES];
-  if (cropName && cropName.trim()) {
-    list = list.filter(p => p.crop_name.toLowerCase().includes(cropName.toLowerCase()));
-  }
-  if (state && state.trim()) {
-    list = list.filter(p => p.state.toLowerCase().includes(state.toLowerCase()));
-  }
-  return list.map(item => enrichMarketItem(item));
-}
