@@ -14,7 +14,7 @@ Your React frontend must ONLY configure public client variables in `.env` (and p
 In **Supabase Dashboard → Project Settings → Edge Functions → Secrets**, configure:
 - `GEMINI_API_KEY` (verified active on project `rbuunemjpktcggobyyit`)
 - `OPENWEATHER_API_KEY` (verified active on project `rbuunemjpktcggobyyit`)
-- `DATA_GOV_IN_API_KEY` (required for live AGMARKNET mandi arrivals via `mandi_prices`; obtain free from `https://data.gov.in`)
+- `DATA_GOV_IN_API_KEY` (required for live AGMARKNET mandi arrivals via `get_market_prices`; obtain free from `https://data.gov.in`)
 
 ```bash
 npx supabase secrets set GEMINI_API_KEY="PASTE_YOUR_GEMINI_KEY_HERE"
@@ -34,5 +34,6 @@ npx supabase db push
 npx supabase functions deploy farm_ai_chat
 npx supabase functions deploy satbara_ocr
 npx supabase functions deploy weather_api
-npx supabase functions deploy mandi_prices
+npx supabase functions deploy get_market_prices
+npx supabase functions deploy disease_analyze
 ```

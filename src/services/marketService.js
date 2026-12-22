@@ -1,151 +1,155 @@
 import { supabase } from '../lib/supabase';
-import { enrichMarketItem, generateSellHoldAdvice, calculateTrend } from './marketAnalytics';
-
-const MANDI_TIMEOUT_MS = 12000;
-
-async function fetchLiveAgmarknet(filters = {}) {
-  const { crop = '', state = '', district = '', market = '', arrivalDate = '', limit = 50 } = filters;
-  let timeoutId = null;
-  try {
-    const invokePromise = supabase.functions.invoke('mandi_prices', {
-      body: { crop, state, district, market, arrivalDate, limit }
-    });
-    const timeoutPromise = new Promise((_, reject) => {
-      timeoutId = setTimeout(() => reject(new Error('AGMARKNET request timed out')), MANDI_TIMEOUT_MS);
-    });
-    const { data, error } = await Promise.race([invokePromise, timeoutPromise]);
-    if (error) {
-      return { ok: false, code: 'FUNCTION_UNAVAILABLE', error: error.message || 'Live mandi endpoint unavailable' };
-    }
-    if (!data || data.success === false) {
-      return { ok: false, code: data?.code || 'UPSTREAM_UNAVAILABLE', error: data?.error || 'Live mandi feed unavailable' };
-    }
-    const items = (data.records || []).map(rec => enrichMarketItem({ ...rec, isLive: true, isDatabaseSnapshot: false, isDemo: false }));
-    return { ok: true, items, total: data.total || items.length, source: data.source || 'AGMARKNET (data.gov.in Live API)' };
-  } catch (err) {
-    return { ok: false, code: 'NETWORK_OR_TIMEOUT', error: err?.message || 'Network error reaching live mandi API' };
-  } finally {
-    if (timeoutId) clearTimeout(timeoutId);
-  }
-}
-
-async function fetchCachedSupabaseMandi(filters = {}) {
-  const { crop = '', state = '', district = '', market = '', arrivalDate = '' } = filters;
-  let query = supabase
-    .from('market_prices')
-    .select('*')
-    .order('recorded_date', { ascending: false });
-
-  if (crop && crop.trim()) query = query.ilike('crop_name', `%${crop.trim()}%`);
-  if (state && state.trim()) query = query.ilike('state', `%${state.trim()}%`);
-  if (market && market.trim()) query = query.ilike('market_name', `%${market.trim()}%`);
-  if (arrivalDate && arrivalDate.trim()) query = query.eq('recorded_date', arrivalDate.trim());
-
-  const { data, error } = await query;
-  if (error) throw error;
-
-  let rows = data || [];
-  // Optional client filter by district if DB schema has no district column
-  if (district && district.trim()) {
-    const dLower = district.trim().toLowerCase();
-    rows = rows.filter(r =>
-      String(r.district || r.market_name || '').toLowerCase().includes(dLower)
-    );
-  }
-
-  return rows.map(item =>
-    enrichMarketItem({
-      ...item,
-      unit: '₹/Quintal',
-      source: 'Cached Historical DB (Supabase market_prices)',
-      isDatabaseSnapshot: true,
-      isLive: false,
-      isDemo: false
-    })
-  );
-}
+import {
+  computeComparableHistory,
+  evaluateFreshness,
+  calculateTrend,
+  generateSellHoldAdvice,
+  AGMARKNET_RESOURCE_ID,
+  AGMARKNET_SOURCE_LABEL,
+} from './marketAnalytics';
 
 export const marketService = {
   /**
-   * Primary detailed fetch returning both records and explicit provenance metadata.
-   * Priority:
-   *  1. Live AGMARKNET API via `mandi_prices` Edge Function (requires DATA_GOV_IN_API_KEY secret)
-   *  2. Cached historical snapshot in Supabase `market_prices` table (clearly badged cached)
-   *  3. Unavailable state (never fabricates fake live prices)
+   * Fetch verified government mandi price history and sync metadata from Supabase.
+   * Zero demo/mock/hardcoded fallbacks.
    */
-  getMarketPricesDetailed: async (filters = {}) => {
-    const live = await fetchLiveAgmarknet(filters);
-    if (live.ok) {
-      return {
-        items: live.items,
-        meta: {
-          mode: 'live',
-          sourceLabel: 'Live AGMARKNET (data.gov.in)',
-          message: live.items.length === 0
-            ? 'Connected to live AGMARKNET feed, but no arrivals matched your active filters.'
-            : null,
-          liveErrorCode: null
-        }
-      };
+  getMarketDashboardData: async (filters = {}) => {
+    const {
+      state = '',
+      district = '',
+      market = '',
+      commodity = '',
+      variety = '',
+      limit = 1000,
+    } = filters;
+
+    let query = supabase
+      .from('market_price_history')
+      .select('*')
+      .order('arrival_date', { ascending: false })
+      .order('commodity', { ascending: true })
+      .limit(limit);
+
+    if (state.trim()) query = query.ilike('state', state.trim());
+    if (district.trim()) query = query.ilike('district', district.trim());
+    if (market.trim()) query = query.ilike('market', market.trim());
+    if (commodity.trim()) query = query.ilike('commodity', `%${commodity.trim()}%`);
+    if (variety.trim()) query = query.ilike('variety', variety.trim());
+
+    const [recordsRes, syncRes] = await Promise.all([
+      query,
+      supabase
+        .from('market_sync_status')
+        .select('*')
+        .eq('id', 'agmarknet_daily')
+        .maybeSingle(),
+    ]);
+
+    if (recordsRes.error) {
+      throw new Error(recordsRes.error.message || 'Failed to load verified market history.');
     }
 
+    const rawRecords = recordsRes.data || [];
+    const { latestItems, historyBySeries } = computeComparableHistory(rawRecords);
+    const syncStatus = syncRes.data || {
+      id: 'agmarknet_daily',
+      resource_id: AGMARKNET_RESOURCE_ID,
+      source: AGMARKNET_SOURCE_LABEL,
+      status: 'never_synced',
+    };
+
+    const latestArrivalDate =
+      syncStatus?.latest_arrival_date || latestItems[0]?.arrivalDate || null;
+    const freshness = evaluateFreshness(latestArrivalDate);
+
+    return {
+      rawRecords,
+      latestItems,
+      historyBySeries,
+      syncStatus,
+      freshness,
+      source: AGMARKNET_SOURCE_LABEL,
+      resourceId: AGMARKNET_RESOURCE_ID,
+    };
+  },
+
+  /**
+   * Backward-compatible array fetcher used by Dashboard and Fusion Advisory.
+   * Queries verified AGMARKNET `market_price_history` only (no demo prices).
+   */
+  getMarketPrices: async (cropName = '', state = '', options = {}) => {
     try {
-      const dbItems = await fetchCachedSupabaseMandi(filters);
-      if (dbItems.length > 0) {
-        const needsKey = live.code === 'API_KEY_NOT_CONFIGURED' || live.code === 'FUNCTION_UNAVAILABLE';
-        return {
-          items: dbItems,
-          meta: {
-            mode: 'cached_db',
-            sourceLabel: 'Cached Historical DB (Supabase)',
-            liveErrorCode: live.code,
-            message: needsKey
-              ? 'Live AGMARKNET API key (DATA_GOV_IN_API_KEY) / Edge Function is not active yet — displaying cached historical database records.'
-              : `Live AGMARKNET API temporarily unavailable (${live.error}). Displaying cached historical database records.`
-          }
-        };
-      }
-
-      return {
-        items: [],
-        meta: {
-          mode: 'unavailable',
-          sourceLabel: 'Data Currently Unavailable',
-          liveErrorCode: live.code,
-          message: 'No live AGMARKNET data and no cached Supabase records match your query.'
-        }
-      };
-    } catch (dbErr) {
-      console.error('Market DB fallback failed:', dbErr);
-      return {
-        items: [],
-        meta: {
-          mode: 'unavailable',
-          sourceLabel: 'Data Currently Unavailable',
-          liveErrorCode: live.code,
-          message: 'Mandi price data is currently unavailable because both live AGMARKNET and database services could not be reached.'
-        }
-      };
+      const { latestItems } = await marketService.getMarketDashboardData({
+        commodity: cropName || '',
+        state: state || '',
+        limit: options?.limit || 500,
+      });
+      return latestItems;
+    } catch (err) {
+      console.warn('Verified market_price_history query failed:', err?.message || err);
+      return [];
     }
   },
 
   /**
-   * Backward-compatible array interface for Dashboard, DiseaseDetection, and Alerts.
+   * Invoke Supabase Edge Function `get_market_prices` to sync live records from AGMARKNET / data.gov.in.
    */
-  getMarketPrices: async (cropName = '', state = '', extra = {}) => {
-    const { items } = await marketService.getMarketPricesDetailed({
-      crop: cropName,
-      state,
-      ...(typeof extra === 'object' ? extra : {})
+  syncMarketPrices: async (params = {}) => {
+    const {
+      state = '',
+      district = '',
+      market = '',
+      commodity = '',
+      forceRefresh = true,
+      action = 'sync',
+    } = params;
+
+    const { data, error } = await supabase.functions.invoke('get_market_prices', {
+      body: {
+        action,
+        forceRefresh,
+        syncIfStale: action === 'query',
+        state,
+        district,
+        market,
+        commodity,
+      },
     });
-    return items;
+
+    if (error) {
+      let detail = error.message || 'Failed to synchronize market prices.';
+      let code = 'SYNC_ERROR';
+      try {
+        if (error.context && typeof error.context.json === 'function') {
+          const errJson = await error.context.json();
+          if (errJson?.error) detail = errJson.error;
+          if (errJson?.code) code = errJson.code;
+        }
+      } catch {
+        // Use fallback error message
+      }
+      const err = new Error(detail);
+      err.code = code;
+      throw err;
+    }
+
+    if (data?.error) {
+      const err = new Error(data.error);
+      err.code = data.code || 'SYNC_ERROR';
+      throw err;
+    }
+
+    return data;
   },
 
   /**
-   * Get specific Sell / Hold advice for a given crop and market price
+   * Get specific Sell / Hold advice for a given crop and verified market price.
    */
   getCropAdvice: (crop, currentPrice, previousPrice, minPrice, maxPrice) => {
-    const trend = calculateTrend(currentPrice, previousPrice);
+    const hasHistory = previousPrice !== null && previousPrice !== undefined;
+    const trend = hasHistory
+      ? calculateTrend(currentPrice, previousPrice)
+      : { direction: 'no_history', percentChange: null, absoluteChange: null };
     return generateSellHoldAdvice(crop, currentPrice, previousPrice, trend, minPrice, maxPrice);
-  }
+  },
 };

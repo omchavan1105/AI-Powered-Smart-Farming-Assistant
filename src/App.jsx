@@ -16,6 +16,7 @@ import Dashboard from './pages/Dashboard';
 // Lazy-loaded routes for optimized bundle splitting & mobile performance
 const MyFarm = lazy(() => import('./pages/MyFarm'));
 const CropIntelligence = lazy(() => import('./pages/CropIntelligence'));
+const SeedCropGuide = lazy(() => import('./pages/SeedCropGuide'));
 const SeasonAdvisor = lazy(() => import('./pages/SeasonAdvisor'));
 const Weather = lazy(() => import('./pages/Weather'));
 const DiseaseDetection = lazy(() => import('./pages/DiseaseDetection'));
@@ -79,6 +80,7 @@ const AppContent = () => {
         <Route path="/dashboard" element={<ProtectedRoute><Dashboard /></ProtectedRoute>} />
         <Route path="/my-farm" element={<ProtectedRoute><MyFarm /></ProtectedRoute>} />
         <Route path="/crop-intelligence" element={<ProtectedRoute><CropIntelligence /></ProtectedRoute>} />
+        <Route path="/seed-crop-guide" element={<ProtectedRoute><SeedCropGuide /></ProtectedRoute>} />
         <Route path="/season-advisor" element={<ProtectedRoute><SeasonAdvisor /></ProtectedRoute>} />
         <Route path="/weather" element={<ProtectedRoute><Weather /></ProtectedRoute>} />
         <Route path="/disease-detection" element={<ProtectedRoute><DiseaseDetection /></ProtectedRoute>} />

@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 200" width="320" height="200" role="img" aria-label="Brinjal">
+  <defs>
+    <linearGradient id="bg-brinjal" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#faf5ff"/>
+      <stop offset="100%" stop-color="#e9d5ff"/>
+    </linearGradient>
+  </defs>
+  <rect width="320" height="200" rx="18" fill="url(#bg-brinjal)"/>
+  <circle cx="275" cy="36" r="52" fill="#ffffff" opacity="0.35"/>
+  <circle cx="45" cy="175" r="46" fill="#ffffff" opacity="0.28"/>
+  
+        <path d="M148 64 L160 44 L172 64 C164 72, 156 72, 148 64 Z" fill="#15803d"/>
+        <path d="M148 66 C174 66, 188 94, 182 124 C176 146, 144 150, 136 128 C130 104, 138 76, 148 66 Z" fill="#7e22ce"/>
+        <ellipse cx="149" cy="96" rx="6" ry="14" transform="rotate(-12 149 96)" fill="#ffffff" opacity="0.22"/>
+</svg>

@@ -39,7 +39,7 @@
 | **🔍 Disease Detection** | Upload plant leaf photos for MobileNetV2 deep-learning classification, 60% confidence thresholding, longitudinal progress tracking, and cost-tiered treatments. |
 | **🚜 My Farm** | Manage acreage, soil type, irrigation setup, village location, and active crop cycles. |
 | **🌤️ Weather & Impact** | Live weather and forecast via Supabase Edge Function (`weather_api` → OpenWeatherMap) with deterministic spraying/irrigation advisories. |
-| **📈 Mandi Market Prices** | Live AGMARKNET (`data.gov.in`) integration via `mandi_prices` Edge Function (`DATA_GOV_IN_API_KEY`) with Crop/State/District/Market/Date filters and transparent Cached DB (`market_prices`) fallback. |
+| **📈 Mandi Market Prices** | Live AGMARKNET (`data.gov.in`) integration via `get_market_prices` Edge Function (`DATA_GOV_IN_API_KEY`) backed by `market_price_history` & `market_sync_status` (`00005_market_price_history.sql`), zero fabricated prices. |
 | **🧪 Soil Health Analysis** | NPK, pH, and moisture evaluation with ICAR 0–100 benchmark scoring, fertilizer recommendations, and irrigation alerts. |
 | **📄 7/12 OCR & Land Valuation** | Upload 7/12 (सातबारा उतारा) photo/PDF for multimodal OCR extraction, Ha/Acre/Guntha valuation, and AES-256-GCM encrypted vault storage. |
 | **🔐 AES-256-GCM Security** | Client-side Web Crypto AES-256-GCM + PBKDF2-SHA256 encryption protecting sensitive 7/12 PII alongside Supabase Auth JWTs and PostgreSQL RLS. |
@@ -241,7 +241,7 @@ npm run build
 
 ## 12. Project Boundaries & MVP Limitations
 * **Weather**: Live OpenWeatherMap integration via Supabase Edge Function `weather_api` (`OPENWEATHER_API_KEY` verified active in Supabase Secrets); surfaces an honest error/retry UI if unreachable.
-* **Market Prices**: Integrates official AGMARKNET daily mandi prices (`api.data.gov.in` resource `9ef84268-d588-465a-a308-a864a43d0070`) via Supabase Edge Function `mandi_prices` when `DATA_GOV_IN_API_KEY` is configured in Supabase Secrets; falls back cleanly to cached Supabase `market_prices` records (`Cached Historical DB`) or explicit `"Data Currently Unavailable"` — never presenting cached/historical prices as live.
+* **Market Prices**: Integrates official AGMARKNET daily mandi prices (`api.data.gov.in` resource `9ef84268-d588-465a-a308-a864a43d0070`) via Supabase Edge Function `get_market_prices` and `market_price_history` (`00005_market_price_history.sql`) when `DATA_GOV_IN_API_KEY` is configured in Supabase Secrets; falls back cleanly to explicit unavailable state — never inventing synthetic prices.
 * **Yield & Cost Estimator**: Uses deterministic regional ICAR benchmark averages ($\text{Acreage} \times \text{BenchmarkYield} \times \text{Rate}$) rather than a trained ML regression model.
 * **FarmAI & 7/12 OCR**: Verified live via Supabase Edge Functions `farm_ai_chat` and `satbara_ocr` using `GEMINI_API_KEY` (`gemini-3.5-flash-lite`); requires an authenticated user session.
 * **AES-256-GCM Vault Key Management**: Client-side Web Crypto PBKDF2-SHA256 (`100,000` iterations) + AES-256-GCM protects `survey_gat_no`, `khata_no`, and `owner_name`. Passphrases are never stored on servers; losing the passphrase makes encrypted PII unrecoverable.

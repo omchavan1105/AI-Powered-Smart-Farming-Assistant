@@ -11,8 +11,8 @@
 - **Verified Behaviors:** Current weather (`Pune, IN`), 6-day forecast, and invalid-city `400 city not found` classification tested live. Shows `Live Weather (OpenWeather)` badge and city search bar on load, or honest error/retry UI if unreachable.
 
 ## 2. Market / Mandi Prices — LIVE AGMARKNET API READY + CACHED DB TRANSPARENCY
-- **Files:** `supabase/functions/mandi_prices/index.ts`, `src/services/marketService.js`, `src/services/marketAnalytics.js`, `src/pages/MarketPrices.jsx`
-- **Status:** Implemented `mandi_prices` Supabase Edge Function calling official Government of India AGMARKNET (`api.data.gov.in/resource/9ef84268-d588-465a-a308-a864a43d0070`) with Crop, State, District, Market, and Date filters (`DATA_GOV_IN_API_KEY` secret). Falls back cleanly to cached Supabase `market_prices` rows (`2026-08-11`) labeled **`Cached Historical DB (Supabase)`** when `DATA_GOV_IN_API_KEY` is not yet configured/deployed, or **`Data Currently Unavailable`** when unreachable. Never invents market prices.
+- **Files:** `supabase/functions/get_market_prices/index.ts`, `supabase/migrations/00005_market_price_history.sql`, `src/services/marketService.js`, `src/services/marketAnalytics.js`, `src/pages/MarketPrices.jsx`
+- **Status:** Implemented `get_market_prices` Supabase Edge Function calling official Government of India AGMARKNET (`api.data.gov.in/resource/9ef84268-d588-465a-a308-a864a43d0070`) and persisting historical series into `market_price_history` (`market_sync_status` cooldown tracking, `DATA_GOV_IN_API_KEY` secret). Displays only verified government records or an explicit unavailable/never-synced state — zero demo/mock/fabricated market prices.
 
 ## 3. Crop Disease Detection — IMPROVED `v2.1.0-mobilenetv2` & AI CROP DETECTIVE
 - **Files:** `src/services/diseaseService.js`, `src/services/cropDetectiveEngine.js`, `src/components/CropDetectivePanel.jsx`, `src/pages/DiseaseDetection.jsx`, `ai-service/main.py`, `ai-service/models/architecture.py`, `ai-service/preprocessing/image_processor.py`, `ai-service/prediction/disease_classifier.py`, `ai-service/models/disease_model.h5`

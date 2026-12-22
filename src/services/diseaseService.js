@@ -1,79 +1,241 @@
 import { supabase } from '../lib/supabase';
 import { alertService } from './alertService';
+import { formatDiseaseAnalyzeError, mergeDiseaseAnalysisResult } from './diseaseErrorHelper';
 
-const AI_API_BASE_URL = import.meta.env.VITE_AI_SERVICE_URL || 'http://localhost:8000';
+const CONFIGURED_AI_URL = import.meta.env.VITE_AI_SERVICE_URL?.trim() || '';
+const AI_API_BASE_URL = CONFIGURED_AI_URL || 'http://localhost:8000';
+const IS_LOCAL_AI_URL = /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(AI_API_BASE_URL);
+
+const ALLOWED_IMAGE_TYPES = new Set(['image/jpeg', 'image/jpg', 'image/png', 'image/webp']);
+
+function inferImageMimeType(file) {
+  const type = String(file?.type || '').toLowerCase();
+  if (ALLOWED_IMAGE_TYPES.has(type)) {
+    return type === 'image/jpg' ? 'image/jpeg' : type;
+  }
+  const name = String(file?.name || '').toLowerCase();
+  if (name.endsWith('.png')) return 'image/png';
+  if (name.endsWith('.webp')) return 'image/webp';
+  if (name.endsWith('.jpg') || name.endsWith('.jpeg')) return 'image/jpeg';
+  return '';
+}
+
+function fileToBase64(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const result = String(reader.result || '');
+      const base64 = result.includes(',') ? result.split(',')[1] : result;
+      resolve(base64);
+    };
+    reader.onerror = () => reject(new Error('Failed to read the uploaded image file.'));
+    reader.readAsDataURL(file);
+  });
+}
+
+/**
+ * Downscales large camera photos (>3.5MB) in browser so Edge Function base64 stays well within 6MB.
+ */
+async function encodeImageForEdgeFunction(file) {
+  const mimeType = inferImageMimeType(file);
+  if (!mimeType) {
+    throw new Error('Unsupported image format. Please upload JPG, PNG, or WEBP.');
+  }
+
+  if (file.size <= 3.5 * 1024 * 1024 || typeof document === 'undefined') {
+    const imageBase64 = await fileToBase64(file);
+    return { imageBase64, mimeType };
+  }
+
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    const url = URL.createObjectURL(file);
+    img.onload = () => {
+      try {
+        const maxDim = 1280;
+        let { width, height } = img;
+        if (width > maxDim || height > maxDim) {
+          const scale = maxDim / Math.max(width, height);
+          width = Math.round(width * scale);
+          height = Math.round(height * scale);
+        }
+        const canvas = document.createElement('canvas');
+        canvas.width = width;
+        canvas.height = height;
+        const ctx = canvas.getContext('2d');
+        ctx.drawImage(img, 0, 0, width, height);
+        const dataUrl = canvas.toDataURL('image/jpeg', 0.88);
+        const imageBase64 = dataUrl.split(',')[1];
+        resolve({ imageBase64, mimeType: 'image/jpeg' });
+      } catch (e) {
+        fileToBase64(file).then(b64 => resolve({ imageBase64: b64, mimeType })).catch(reject);
+      } finally {
+        URL.revokeObjectURL(url);
+      }
+    };
+    img.onerror = () => {
+      URL.revokeObjectURL(url);
+      fileToBase64(file).then(b64 => resolve({ imageBase64: b64, mimeType })).catch(reject);
+    };
+    img.src = url;
+  });
+}
+
+async function extractFunctionError(error) {
+  if (!error) return null;
+  if (error.context && typeof error.context.json === 'function') {
+    try {
+      return await error.context.json();
+    } catch {
+      return null;
+    }
+  }
+  return null;
+}
+
+async function tryMobileNetClassification(imageFile, language) {
+  const formData = new FormData();
+  formData.append('file', imageFile);
+
+  const controller = new AbortController();
+  const timeoutMs = IS_LOCAL_AI_URL ? 5000 : 35000;
+  const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
+
+  try {
+    const response = await fetch(`${AI_API_BASE_URL}/predict/disease?language=${encodeURIComponent(language)}`, {
+      method: 'POST',
+      body: formData,
+      signal: controller.signal
+    });
+
+    if (!response.ok) {
+      const errData = await response.json().catch(() => ({}));
+      throw new Error(errData.detail || `Classifier returned HTTP ${response.status}`);
+    }
+
+    const data = await response.json();
+    return {
+      disease: data.disease,
+      rawClass: data.raw_class || null,
+      confidence: data.confidence,
+      crop: data.crop,
+      severity: data.severity,
+      symptoms: data.symptoms || [],
+      recommendedAction: data.recommended_action || '',
+      prevention: data.prevention || '',
+      isUncertain: Boolean(data.is_uncertain),
+      modelVersion: data.model_version || '2.0.0-mobilenetv2',
+      topProbabilities: data.top_probabilities || null,
+      isRealAI: true
+    };
+  } finally {
+    clearTimeout(timeoutId);
+  }
+}
 
 export const diseaseService = {
   /**
-   * Analyzes crop leaf image using the real Python FastAPI AI/ML microservice.
-   * Gracefully falls back to localized demo inference if microservice is offline.
+   * Analyzes crop leaf images using:
+   * 1. PlantVillage MobileNetV2 classifier (`ai-service` / `VITE_AI_SERVICE_URL`) when online
+   * 2. Secure Supabase Edge Function `disease_analyze` (Gemini Vision) for visual understanding & explanation
+   * Strictly separates model prediction/confidence from Gemini explanation.
    */
   detectDisease: async (imageFile, farmerId = null, language = 'en', cropName = 'Crop') => {
-    let prediction = null;
-
-    try {
-      const formData = new FormData();
-      formData.append('file', imageFile);
-
-      const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), 45000);
-
-      const response = await fetch(`${AI_API_BASE_URL}/predict/disease?language=${encodeURIComponent(language)}`, {
-        method: 'POST',
-        body: formData,
-        signal: controller.signal
-      });
-
-      clearTimeout(timeoutId);
-
-      if (response.ok) {
-        const data = await response.json();
-        prediction = {
-          disease: data.disease,
-          rawClass: data.raw_class || null,
-          confidence: data.confidence,
-          crop: data.crop,
-          severity: data.severity,
-          symptoms: data.symptoms || [],
-          recommendedAction: data.recommended_action || '',
-          prevention: data.prevention || '',
-          isUncertain: data.is_uncertain || false,
-          modelVersion: data.model_version || null,
-          topProbabilities: data.top_probabilities || null,
-          isRealAI: true
-        };
-      } else {
-        const errData = await response.json().catch(() => ({}));
-        throw new Error(errData.detail || `Server returned ${response.status}`);
-      }
-    } catch (err) {
-      console.warn("AI Microservice offline or unreachable:", err.message);
-      
-      // Honest error — do NOT return a fake diagnosis
-      prediction = {
-        disease: "AI Service Unavailable",
-        confidence: 0,
-        crop: cropName || "Unknown",
-        severity: "Unknown",
-        symptoms: ["The AI disease detection service is temporarily unreachable or waking up from idle sleep."],
-        recommendedAction: "Please wait 20-30 seconds for the AI engine to wake up and try again. For urgent crop issues, consult your local Krishi Vigyan Kendra (KVK) officer.",
-        prevention: "Ensure clear leaf photos are uploaded once the AI service status indicator turns green.",
-        isUncertain: true,
-        isRealAI: false
-      };
+    if (!imageFile) {
+      throw new Error('Please upload a crop leaf image before analyzing.');
     }
 
-    // Persist detection record and auto-trigger Alert to Supabase / Local storage
-    if (farmerId && prediction && !prediction.isUncertain) {
+    const resolvedMime = inferImageMimeType(imageFile);
+    if (!resolvedMime) {
+      throw new Error('Unsupported image format. Please upload JPG, PNG, or WEBP.');
+    }
+
+    // Stage 1: Try PlantVillage MobileNetV2 Classifier if configured/running
+    let modelPrediction = null;
+    let classifierError = null;
+    try {
+      modelPrediction = await tryMobileNetClassification(imageFile, language);
+    } catch (err) {
+      classifierError = err?.message || 'PlantVillage MobileNetV2 microservice unreachable';
+      console.warn('MobileNetV2 classifier unavailable:', classifierError);
+    }
+
+    // Stage 2: Try Secure Gemini Vision Edge Function (`disease_analyze`) when authenticated
+    let visionResult = null;
+    let visionError = null;
+    let visionCode = '';
+
+    const isDemoUser = farmerId === 'demo-farmer-001';
+    const { data: sessionData } = await supabase.auth.getSession();
+    const hasAuthSession = Boolean(!isDemoUser && sessionData?.session?.access_token);
+
+    if (hasAuthSession) {
+      try {
+        const { imageBase64, mimeType } = await encodeImageForEdgeFunction(imageFile);
+        const { data, error } = await supabase.functions.invoke('disease_analyze', {
+          body: {
+            imageBase64,
+            mimeType,
+            language: language || 'en',
+            modelPrediction: modelPrediction
+              ? {
+                  crop: modelPrediction.crop,
+                  disease: modelPrediction.disease,
+                  rawClass: modelPrediction.rawClass,
+                  confidence: modelPrediction.confidence,
+                  isUncertain: modelPrediction.isUncertain,
+                  modelVersion: modelPrediction.modelVersion
+                }
+              : null
+          }
+        });
+
+        if (error) {
+          const parsedErr = await extractFunctionError(error);
+          visionError = parsedErr?.error || error.message;
+          visionCode = parsedErr?.code || '';
+        } else if (data && data.success === false) {
+          visionError = data.error;
+          visionCode = data.code || '';
+        } else if (data?.success && data?.analysis) {
+          visionResult = data;
+        }
+      } catch (err) {
+        visionError = err?.message || 'Failed to reach Image Analyzer Edge Function.';
+      }
+    } else if (!modelPrediction) {
+      throw new Error(
+        language === 'mr'
+          ? 'इमेज अ‍ॅनालायझर वापरण्यासाठी कृपया तुमच्या ईमेल खात्याने साइन इन करा (तुम्ही सध्या डेमो मोडमध्ये आहात आणि स्थानिक MobileNetV2 सेवा बंद आहे).'
+          : language === 'hi'
+          ? 'इमेज एनालाइज़र उपयोग करने के लिए कृपया अपने ईमेल खाते से साइन इन करें (आप अभी डेमो मोड में हैं और स्थानीय MobileNetV2 सेवा बंद है)।'
+          : 'Please sign in with an email account to analyze leaf images using cloud Gemini Vision (you are in Demo mode and the local MobileNetV2 microservice is offline).'
+      );
+    }
+
+    if (!modelPrediction && !visionResult) {
+      throw new Error(formatDiseaseAnalyzeError(visionError || classifierError, visionCode));
+    }
+
+    const finalResult = mergeDiseaseAnalysisResult({
+      modelPrediction,
+      visionResult,
+      cropHint: cropName,
+      language
+    });
+
+    // Persist verified/clear detection record and alert
+    if (farmerId && finalResult && !finalResult.isUncertain) {
+      const isHealthy = /\bhealthy\b|निरोगी|स्वस्थ/i.test(String(finalResult.disease || ''));
       if (farmerId === 'demo-farmer-001') {
         const demoRecord = {
           id: 'demo-dis-' + Date.now(),
           farmer_id: farmerId,
-          detected_disease: prediction.disease,
-          crop: prediction.crop || cropName,
-          confidence_score: prediction.confidence,
-          severity: prediction.severity,
-          recommended_action: prediction.recommendedAction,
+          detected_disease: finalResult.disease,
+          crop: finalResult.crop || cropName,
+          confidence_score: finalResult.confidence,
+          severity: finalResult.severity,
+          recommended_action: finalResult.recommendedAction,
           detected_at: new Date().toISOString()
         };
         try {
@@ -82,40 +244,43 @@ export const diseaseService = {
           localStorage.setItem('krishisetu_demo_diseases', JSON.stringify(existing));
         } catch (e) {}
 
-        if (prediction.disease !== 'Healthy Plant') {
+        if (!isHealthy && finalResult.hasModelPrediction) {
           await alertService.createAlert({
             farmerId,
             alertType: 'pest',
-            priority: prediction.severity === 'High' ? 'High' : 'Medium',
-            message: `Disease Diagnosed: ${prediction.disease} in ${prediction.crop || cropName}. Confidence: ${prediction.confidence}%. Action: ${prediction.recommendedAction}`
+            priority: finalResult.severity === 'High' ? 'High' : 'Medium',
+            message: `Disease Diagnosed: ${finalResult.disease} in ${finalResult.crop || cropName}. Confidence: ${finalResult.confidence}%. Action: ${finalResult.recommendedAction}`
           }).catch(() => {});
         }
       } else {
         try {
+          const storedLabel = finalResult.hasModelPrediction
+            ? finalResult.disease
+            : `Visual Observation: ${finalResult.disease}`;
+
           await supabase.from('disease_detections').insert({
             farmer_id: farmerId,
-            detected_disease: prediction.disease,
-            confidence_score: prediction.confidence,
-            severity: prediction.severity,
-            recommended_action: prediction.recommendedAction
+            detected_disease: storedLabel,
+            confidence_score: finalResult.hasModelPrediction ? finalResult.confidence : null,
+            severity: finalResult.severity,
+            recommended_action: finalResult.recommendedAction
           });
 
-          // If active disease identified (not healthy), auto-generate high/medium priority alert
-          if (prediction.disease !== 'Healthy Plant') {
+          if (!isHealthy && finalResult.hasModelPrediction) {
             await alertService.createAlert({
               farmerId,
               alertType: 'pest',
-              priority: prediction.severity === 'High' ? 'High' : 'Medium',
-              message: `Disease Diagnosed: ${prediction.disease} in ${prediction.crop || cropName}. Confidence: ${prediction.confidence}%. Action: ${prediction.recommendedAction}`
-            }).catch(alertErr => console.warn("Could not auto-insert alert:", alertErr));
+              priority: finalResult.severity === 'High' ? 'High' : 'Medium',
+              message: `Disease Diagnosed: ${finalResult.disease} in ${finalResult.crop || cropName}. Confidence: ${finalResult.confidence}%. Action: ${finalResult.recommendedAction}`
+            }).catch(alertErr => console.warn('Could not auto-insert alert:', alertErr));
           }
         } catch (dbErr) {
-          console.warn("Could not persist disease detection record to Supabase:", dbErr);
+          console.warn('Could not persist disease detection record to Supabase:', dbErr);
         }
       }
     }
 
-    return prediction;
+    return finalResult;
   },
 
   // Query detection history for a farmer
@@ -150,13 +315,14 @@ export const diseaseService = {
       if (error) throw error;
       return data || [];
     } catch (err) {
-      console.error("Error fetching disease detection history:", err);
+      console.error('Error fetching disease detection history:', err);
       return [];
     }
   },
 
-  // Check health of Python FastAPI microservice (supports Render free-tier cold starts)
+  // Check health of MobileNetV2 microservice AND cloud Gemini Vision availability
   checkHealth: async () => {
+    let classifierStatus = { isOnline: false, model_loaded: false };
     const attemptPing = async (timeoutMs) => {
       const controller = new AbortController();
       const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
@@ -174,10 +340,33 @@ export const diseaseService = {
       }
     };
 
-    const first = await attemptPing(25000);
-    if (first) return first;
-    // One cold-start retry for sleeping free-tier containers
-    const retry = await attemptPing(35000);
-    return retry || { isOnline: false };
+    const pingTimeout = IS_LOCAL_AI_URL ? 2500 : 15000;
+    const first = await attemptPing(pingTimeout);
+    if (first) {
+      classifierStatus = first;
+    } else if (!IS_LOCAL_AI_URL) {
+      const retry = await attemptPing(25000);
+      if (retry) classifierStatus = retry;
+    }
+
+    let visionAvailable = false;
+    let isDemoUser = false;
+    try {
+      const demoStored = localStorage.getItem('krishisetu_demo_user');
+      if (demoStored) isDemoUser = true;
+    } catch {}
+
+    try {
+      const { data: sessionData } = await supabase.auth.getSession();
+      visionAvailable = Boolean(!isDemoUser && sessionData?.session?.access_token);
+    } catch {}
+
+    return {
+      ...classifierStatus,
+      classifierOnline: Boolean(classifierStatus.isOnline && classifierStatus.model_loaded),
+      visionAvailable,
+      isDemoUser,
+      isOnline: Boolean((classifierStatus.isOnline && classifierStatus.model_loaded) || visionAvailable)
+    };
   }
 };

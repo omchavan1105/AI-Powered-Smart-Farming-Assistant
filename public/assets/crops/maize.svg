@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 200" width="320" height="200" role="img" aria-label="Maize">
+  <defs>
+    <linearGradient id="bg-maize" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#fefce8"/>
+      <stop offset="100%" stop-color="#fef08a"/>
+    </linearGradient>
+  </defs>
+  <rect width="320" height="200" rx="18" fill="url(#bg-maize)"/>
+  <circle cx="275" cy="36" r="52" fill="#ffffff" opacity="0.35"/>
+  <circle cx="45" cy="175" r="46" fill="#ffffff" opacity="0.28"/>
+  
+        <ellipse cx="160" cy="102" rx="22" ry="44" fill="#ca8a04"/>
+        <path d="M134 106 C132 140, 148 154, 160 156 C148 138, 142 120, 134 106 Z" fill="#16a34a"/>
+        <path d="M186 106 C188 140, 172 154, 160 156 C172 138, 178 120, 186 106 Z" fill="#16a34a"/>
+        <line x1="146" y1="78" x2="174" y2="78" stroke="#ffffff" stroke-width="2" opacity="0.45"/>
+        <line x1="142" y1="96" x2="178" y2="96" stroke="#ffffff" stroke-width="2" opacity="0.45"/>
+        <line x1="144" y1="114" x2="176" y2="114" stroke="#ffffff" stroke-width="2" opacity="0.45"/>
+</svg>
