@@ -1,6 +1,7 @@
 import { supabase } from '../lib/supabase';
 import { retrieveAgriKnowledge } from './ragService';
 import { formatSafeChatError, extractInvokeErrorPayload } from './aiErrorHelper';
+import { formatSafeVoiceError } from './voiceLiveHelper';
 
 const DEMO_UNAVAILABLE_MSG = {
   en: 'Live FarmAI requires a signed-in Supabase account. You are currently in Quick Demo mode — please sign out and sign in with an email account to chat with FarmAI.',
@@ -123,5 +124,113 @@ export const aiService = {
       console.error('Error fetching conversations:', err);
       return [];
     }
-  }
+  },
+
+  /**
+   * Mints an interaction-scoped ephemeral token (never exposes GEMINI_API_KEY)
+   * from `supabase/functions/gemini_live_token`.
+   */
+  createLiveVoiceToken: async ({
+    conversationId = null,
+    farmerId = null,
+    language = 'en',
+    transportMode = 'live_interactions',
+  } = {}) => {
+    if (farmerId === 'demo-farmer-001') {
+      const formatted = formatSafeVoiceError('', 'DEMO_MODE', language);
+      const err = new Error(formatted.message);
+      err.code = formatted.code;
+      throw err;
+    }
+
+    const { data: sessionData } = await supabase.auth.getSession();
+    if (!sessionData?.session?.access_token) {
+      const formatted = formatSafeVoiceError('', 'UNAUTHORIZED', language);
+      const err = new Error(formatted.message);
+      err.code = formatted.code;
+      throw err;
+    }
+
+    let timeoutId = null;
+    try {
+      const invokePromise = supabase.functions.invoke('gemini_live_token', {
+        body: {
+          conversationId,
+          language: language || 'en',
+          transportMode,
+        },
+      });
+      const timeoutPromise = new Promise((_, reject) => {
+        timeoutId = setTimeout(() => reject(new Error('Gemini Live token request timed out')), 20000);
+      });
+
+      const { data, error } = await Promise.race([invokePromise, timeoutPromise]);
+
+      if (error) {
+        const parsedErr = await extractInvokeErrorPayload(error);
+        const detail = parsedErr?.error || error.message || '';
+        const errCode = parsedErr?.code || (/failed to send|404|not found/i.test(detail) ? 'FUNCTION_NOT_DEPLOYED' : '');
+        const formatted = formatSafeVoiceError(detail, errCode, language);
+        const err = new Error(formatted.message);
+        err.code = formatted.code;
+        throw err;
+      }
+
+      if (!data || data.success === false || !data.authToken) {
+        const formatted = formatSafeVoiceError(data?.error, data?.code, language);
+        const err = new Error(formatted.message);
+        err.code = formatted.code;
+        throw err;
+      }
+
+      return data;
+    } finally {
+      if (timeoutId) clearTimeout(timeoutId);
+    }
+  },
+
+  /**
+   * Persists finalized voice transcripts into `ai_conversations` and `ai_messages`
+   * under caller Supabase RLS.
+   */
+  saveVoiceMessages: async ({ conversationId = null, farmerId, messages = [], titleHint = '' } = {}) => {
+    const cleanRows = (messages || [])
+      .filter((m) => m && (m.role === 'user' || m.role === 'assistant') && String(m.content || '').trim())
+      .map((m) => ({
+        role: m.role,
+        content: String(m.content).trim(),
+      }));
+
+    if (cleanRows.length === 0 || !farmerId || farmerId === 'demo-farmer-001') {
+      return { conversationId, savedCount: 0 };
+    }
+
+    let activeConvId = conversationId || null;
+    if (!activeConvId) {
+      const seedText = titleHint || cleanRows.find((r) => r.role === 'user')?.content || cleanRows[0].content;
+      const title = seedText.length > 48 ? `${seedText.slice(0, 48)}...` : seedText;
+      const { data: createdConv, error: convErr } = await supabase
+        .from('ai_conversations')
+        .insert({ farmer_id: farmerId, title: `🎙️ ${title}`.slice(0, 56) })
+        .select('id')
+        .single();
+
+      if (convErr || !createdConv?.id) {
+        throw convErr || new Error('Failed to create voice conversation record.');
+      }
+      activeConvId = createdConv.id;
+    }
+
+    const { error: msgErr } = await supabase
+      .from('ai_messages')
+      .insert(cleanRows.map((row) => ({
+        conversation_id: activeConvId,
+        role: row.role,
+        content: row.content,
+      })));
+
+    if (msgErr) throw msgErr;
+
+    return { conversationId: activeConvId, savedCount: cleanRows.length };
+  },
 };
