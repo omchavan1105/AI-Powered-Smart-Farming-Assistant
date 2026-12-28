@@ -1,9 +1,11 @@
-import React, { useState, useEffect, useRef, useCallback } from 'react';
+import React, { useState, useEffect, useRef, useCallback, lazy, Suspense } from 'react';
 import { useLanguage } from '../context/LanguageContext';
 import { useAuth } from '../context/AuthContext';
 import { aiService } from '../services/aiService';
-import { Bot, Send, Trash2, Loader2, CheckCircle2, Mic, MicOff, Volume2, VolumeX, AlertCircle } from 'lucide-react';
+import { Bot, Send, Trash2, Loader2, CheckCircle2, Mic, MicOff, Volume2, VolumeX, AlertCircle, AudioLines } from 'lucide-react';
 import { DataBadge } from '../components/ui';
+
+const TalkToTalkModal = lazy(() => import('../components/chat/TalkToTalkModal'));
 
 const FarmAI = () => {
   const { t, language } = useLanguage();
@@ -23,7 +25,9 @@ const FarmAI = () => {
   const [speechSupported, setSpeechSupported] = useState(true);
   const [speechError, setSpeechError] = useState('');
   const [autoSpeak, setAutoSpeak] = useState(false);
+  const [talkModalOpen, setTalkModalOpen] = useState(false);
   const recognitionRef = useRef(null);
+  const textInputRef = useRef(null);
 
   const scrollToBottom = () => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -201,6 +205,18 @@ const FarmAI = () => {
     ]);
     setConversationId(null);
   };
+
+  const handleVoiceConversationUpdate = useCallback(({ conversationId: nextConvId, savedMessages }) => {
+    if (nextConvId && !conversationId) {
+      setConversationId(nextConvId);
+    }
+    if (Array.isArray(savedMessages) && savedMessages.length > 0) {
+      setMessages(prev => [
+        ...prev,
+        ...savedMessages.map(m => ({ role: m.role, content: m.content }))
+      ]);
+    }
+  }, [conversationId]);
 
   const suggestions = [
     t('ai.suggestion1'),
@@ -479,16 +495,18 @@ const FarmAI = () => {
         ))}
       </div>
 
-      {/* Input Bar with Mic STT Button */}
-      <form onSubmit={(e) => { e.preventDefault(); handleSend(); }} style={{ padding: '14px 16px', background: 'white', display: 'flex', gap: '10px', alignItems: 'center', borderTop: '1px solid #e5eee7', flexShrink: 0 }}>
+      {/* Input Bar with Mic Dictation, Gemini Live Talk-to-Talk Waveform, & Send */}
+      <form onSubmit={(e) => { e.preventDefault(); handleSend(); }} style={{ padding: '14px 16px', background: 'white', display: 'flex', gap: '8px', alignItems: 'center', borderTop: '1px solid #e5eee7', flexShrink: 0 }}>
         <input
+          ref={textInputRef}
           type="text"
           value={input}
           onChange={e => setInput(e.target.value)}
           placeholder={isListening ? 'Listening to your voice...' : t('ai.placeholder')}
           style={{
             flex: 1,
-            padding: '12px 18px',
+            minWidth: 0,
+            padding: '12px 16px',
             borderRadius: '24px',
             border: isListening ? '2px solid #dc2626' : '1px solid #d8e5da',
             fontSize: '15px',
@@ -497,19 +515,19 @@ const FarmAI = () => {
           }}
         />
 
-        {/* Microphone Button */}
+        {/* Quick Dictation Mic Button (Web Speech fallback for text box) */}
         <button
           type="button"
           onClick={toggleListening}
-          title={isListening ? 'Stop listening' : 'Speak to FarmAI'}
-          aria-label={isListening ? 'Stop listening' : 'Speak to FarmAI'}
+          title={isListening ? 'Stop dictation' : 'Dictate text message'}
+          aria-label={isListening ? 'Stop dictation' : 'Dictate text message'}
           style={{
-            background: isListening ? '#dc2626' : '#e7f5e9',
-            color: isListening ? 'white' : '#166534',
+            background: isListening ? '#dc2626' : '#f1f5f9',
+            color: isListening ? 'white' : '#475569',
             border: 'none',
             borderRadius: '50%',
-            width: '46px',
-            height: '46px',
+            width: '44px',
+            height: '44px',
             display: 'flex',
             justifyContent: 'center',
             alignItems: 'center',
@@ -519,7 +537,35 @@ const FarmAI = () => {
             transition: 'all 0.2s ease'
           }}
         >
-          {isListening ? <MicOff size={20} /> : <Mic size={20} />}
+          {isListening ? <MicOff size={19} /> : <Mic size={19} />}
+        </button>
+
+        {/* Bidirectional Gemini Live Talk-to-Talk Waveform Button */}
+        <button
+          type="button"
+          onClick={() => {
+            if (window.speechSynthesis) window.speechSynthesis.cancel();
+            setTalkModalOpen(true);
+          }}
+          title={t('ai.talkToTalkShort') || 'Talk-to-Talk Live Voice'}
+          aria-label={t('ai.talkToTalkShort') || 'Talk-to-Talk Live Voice'}
+          style={{
+            background: 'linear-gradient(135deg, #16a34a, #15803d)',
+            color: 'white',
+            border: 'none',
+            borderRadius: '50%',
+            width: '46px',
+            height: '46px',
+            display: 'flex',
+            justifyContent: 'center',
+            alignItems: 'center',
+            cursor: 'pointer',
+            flexShrink: 0,
+            boxShadow: '0 4px 12px rgba(22, 163, 74, 0.28)',
+            transition: 'transform 0.15s ease'
+          }}
+        >
+          <AudioLines size={20} />
         </button>
 
         {/* Submit Button */}
@@ -545,6 +591,18 @@ const FarmAI = () => {
           <Send size={18} />
         </button>
       </form>
+
+      {talkModalOpen && (
+        <Suspense fallback={null}>
+          <TalkToTalkModal
+            isOpen={talkModalOpen}
+            onClose={() => setTalkModalOpen(false)}
+            conversationId={conversationId}
+            onConversationUpdate={handleVoiceConversationUpdate}
+            onSwitchToText={() => setTimeout(() => textInputRef.current?.focus(), 80)}
+          />
+        </Suspense>
+      )}
 
       <style>{`
         @media (max-width: 480px) {

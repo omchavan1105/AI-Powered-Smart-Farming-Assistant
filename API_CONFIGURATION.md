@@ -2,7 +2,7 @@
 
 | API / Service | Purpose | Backend Proxy / Endpoint | Required Secret / Env Var | Status |
 |---|---|---|---|---|
-| **Google Gemini API** | Multilingual FarmAI RAG chatbot + 7/12 (Satbara) Vision OCR | `supabase/functions/farm_ai_chat`, `supabase/functions/satbara_ocr` | `GEMINI_API_KEY` (Supabase Secret) | Verified live (`gemini-3.5-flash-lite` / `gemini-3.1-flash-lite`) |
+| **Google Gemini API** | Multilingual FarmAI RAG chatbot + 7/12 (Satbara) Vision OCR + Live Voice (`gemini-live-1`) ephemeral tokens | `supabase/functions/farm_ai_chat`, `supabase/functions/satbara_ocr`, `supabase/functions/gemini_live_token` | `GEMINI_API_KEY` (Supabase Secret) | Chat & OCR verified live; `gemini_live_token` ready in repo for Edge Function deploy |
 | **OpenWeatherMap API** | Current weather & 6-day forecast | `supabase/functions/weather_api` | `OPENWEATHER_API_KEY` (Supabase Secret) | Verified live |
 | **AGMARKNET (data.gov.in)** | Daily wholesale APMC mandi prices (`9ef84268-d588-465a-a308-a864a43d0070`) | `supabase/functions/get_market_prices` | `DATA_GOV_IN_API_KEY` (Supabase Secret) | Edge function + `00005_market_price_history.sql` in repo; requires remote DB migration, deploy & API key |
 | **KrishiSetu Disease AI** | MobileNetV2 9-class crop disease classification & risk engine | `ai-service/main.py` (`/health`, `/predict/disease`, `/predict/risk`) | `VITE_AI_SERVICE_URL` (Frontend), `ALLOWED_ORIGINS` (Backend CORS) | Verified locally & on Render |

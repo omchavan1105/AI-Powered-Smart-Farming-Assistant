@@ -32,6 +32,7 @@ Both [`supabase/functions/farm_ai_chat/index.ts`](supabase/functions/farm_ai_cha
 npx supabase link --project-ref rbuunemjpktcggobyyit
 npx supabase db push
 npx supabase functions deploy farm_ai_chat
+npx supabase functions deploy gemini_live_token
 npx supabase functions deploy satbara_ocr
 npx supabase functions deploy weather_api
 npx supabase functions deploy get_market_prices

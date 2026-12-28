@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState, lazy, Suspense } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useLanguage } from '../context/LanguageContext';
 import { useAuth } from '../context/AuthContext';
@@ -17,7 +17,9 @@ import FarmCopilotCard from '../components/FarmCopilotCard';
 import FarmHealthScoreCard from '../components/FarmHealthScoreCard';
 import ActionPlan7Day from '../components/ActionPlan7Day';
 
-import { CloudSun, Sprout, Droplets, TrendingUp, ScanSearch, TestTube, Bot, MapPin, ArrowRight, ShieldCheck } from 'lucide-react';
+import { CloudSun, Sprout, Droplets, TrendingUp, ScanSearch, TestTube, Bot, MapPin, ArrowRight, ShieldCheck, AudioLines } from 'lucide-react';
+
+const TalkToTalkModal = lazy(() => import('../components/chat/TalkToTalkModal'));
 
 const Dashboard = () => {
   const { t, language } = useLanguage();
@@ -33,6 +35,7 @@ const Dashboard = () => {
   const [marketPrice, setMarketPrice] = useState(null);
   const [recentDisease, setRecentDisease] = useState(null);
   const [alerts, setAlerts] = useState([]);
+  const [talkModalOpen, setTalkModalOpen] = useState(false);
 
   useEffect(() => {
     const loadDashboardData = async () => {
@@ -159,6 +162,31 @@ const Dashboard = () => {
           }
           style={{ marginBottom: 0 }}
         />
+
+        <button
+          type="button"
+          onClick={() => setTalkModalOpen(true)}
+          aria-label={t('ai.talkToTalkShort') || 'Talk-to-Talk Live Voice'}
+          style={{
+            background: 'linear-gradient(135deg, #16a34a, #15803d)',
+            color: 'white',
+            border: 'none',
+            borderRadius: '999px',
+            padding: '10px 18px',
+            minHeight: '44px',
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: '8px',
+            fontSize: '14px',
+            fontWeight: 600,
+            cursor: 'pointer',
+            boxShadow: '0 4px 14px rgba(22, 163, 74, 0.25)',
+            flexShrink: 0
+          }}
+        >
+          <AudioLines size={19} />
+          <span>{t('ai.talkToTalkShort') || 'Talk-to-Talk Live'}</span>
+        </button>
       </header>
 
       {/* 1. Daily Farm Copilot — Top Hero Action */}
@@ -312,8 +340,43 @@ const Dashboard = () => {
             </div>
             <ArrowRight size={16} color="#627168" />
           </button>
+
+          <button
+            type="button"
+            onClick={() => setTalkModalOpen(true)}
+            className="secondary-btn"
+            style={{
+              padding: '16px',
+              borderRadius: '12px',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              textAlign: 'left',
+              background: '#f0fdf4',
+              border: '1px solid #bbf7d0',
+              cursor: 'pointer'
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+              <div style={{ background: '#166534', color: 'white', padding: '8px', borderRadius: '8px' }}>
+                <AudioLines size={20} />
+              </div>
+              <span style={{ fontWeight: 600, color: '#166534', fontSize: '14px' }}>{t('ai.talkToTalkShort') || 'Talk-to-Talk Live'}</span>
+            </div>
+            <ArrowRight size={16} color="#166534" />
+          </button>
         </div>
       </div>
+
+      {talkModalOpen && (
+        <Suspense fallback={null}>
+          <TalkToTalkModal
+            isOpen={talkModalOpen}
+            onClose={() => setTalkModalOpen(false)}
+            onSwitchToText={() => navigate('/farmai')}
+          />
+        </Suspense>
+      )}
     </div>
   );
 };
