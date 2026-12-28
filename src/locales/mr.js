@@ -75,9 +75,7 @@ export const mr = {
   
   "sidebar.dashboard": "डॅशबोर्ड",
   "sidebar.myFarm": "माझे शेत",
-  "sidebar.cropIntelligence": "पीक माहिती",
   "sidebar.seedCropGuide": "बियाणे व पीक मार्गदर्शक",
-  "sidebar.seasonAdvisor": "हंगाम सल्लागार",
   "sidebar.weather": "हवामान",
   "sidebar.diseaseDetection": "रोग निदान",
   "sidebar.soilAnalysis": "माती परीक्षण",
@@ -120,17 +118,6 @@ export const mr = {
   "weather.errorLoading": "हवामान डेटा लोड करता आला नाही.",
   "weather.sprayingTitle": "फवारणी शिफारस",
   "weather.irrigationTitle": "सिंचन सल्ला",
-  
-  // Crop
-  "crop.title": "पीक माहिती",
-  "crop.season": "योग्य हंगाम",
-  "crop.soil": "योग्य माती",
-  "crop.water": "पाण्याची गरज",
-  "crop.duration": "कालावधी",
-  "crop.whichCrop": "कोणते पीक घ्यावे?",
-  "crop.suitability": "सुयोग्यता",
-  "crop.searchPlaceholder": "पीक शोधा...",
-  "crop.basedOnProfile": "*तुमच्या प्रोफाइल, स्थान आणि हंगामावर आधारित",
   
   // Disease
   "disease.title": "रोग निदान",
@@ -258,10 +245,6 @@ export const mr = {
   "alerts.title": "स्मार्ट सूचना",
   "alerts.priority": "प्राधान्य",
   "alerts.subtitle": "महत्त्वाच्या शेती सूचना आणि इशाऱ्यांसह अद्ययावत रहा.",
-  
-  // Season Advisor
-  "season.title": "हंगाम सल्लागार",
-  "season.subtitle": "AI-आधारित हंगामी शेती शिफारसी मिळवा.",
   
   // My Farm
   "farm.overview": "शेत विहंगावलोकन",

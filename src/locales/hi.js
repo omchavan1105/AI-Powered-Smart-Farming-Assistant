@@ -75,9 +75,7 @@ export const hi = {
   
   "sidebar.dashboard": "डैशबोर्ड",
   "sidebar.myFarm": "मेरा खेत",
-  "sidebar.cropIntelligence": "फसल की जानकारी",
   "sidebar.seedCropGuide": "बीज एवं फसल मार्गदर्शिका",
-  "sidebar.seasonAdvisor": "मौसम सलाहकार",
   "sidebar.weather": "मौसम",
   "sidebar.diseaseDetection": "रोग पहचान",
   "sidebar.soilAnalysis": "मिट्टी परीक्षण",
@@ -120,17 +118,6 @@ export const hi = {
   "weather.errorLoading": "मौसम डेटा लोड करने में असमर्थ।",
   "weather.sprayingTitle": "छिड़काव सिफारिश",
   "weather.irrigationTitle": "सिंचाई सलाह",
-  
-  // Crop Module
-  "crop.title": "फसल की जानकारी",
-  "crop.season": "उपयुक्त मौसम",
-  "crop.soil": "उपयुक्त मिट्टी",
-  "crop.water": "पानी की आवश्यकता",
-  "crop.duration": "अवधि",
-  "crop.whichCrop": "कौन सी फसल उगाएं?",
-  "crop.suitability": "उपयुक्तता",
-  "crop.searchPlaceholder": "फसल खोजें...",
-  "crop.basedOnProfile": "*आपकी प्रोफ़ाइल, स्थान और मौसम के आधार पर",
   
   // Disease Module
   "disease.title": "रोग पहचान",
@@ -258,10 +245,6 @@ export const hi = {
   "alerts.title": "स्मार्ट अलर्ट",
   "alerts.priority": "प्राथमिकता",
   "alerts.subtitle": "महत्वपूर्ण कृषि अलर्ट और सूचनाओं से अपडेट रहें।",
-  
-  // Season Advisor Module
-  "season.title": "मौसम सलाहकार",
-  "season.subtitle": "AI-संचालित मौसमी कृषि सिफारिशें प्राप्त करें।",
   
   // My Farm Module
   "farm.overview": "खेत की जानकारी",

@@ -75,9 +75,7 @@ export const en = {
   
   "sidebar.dashboard": "Dashboard",
   "sidebar.myFarm": "My Farm",
-  "sidebar.cropIntelligence": "Crop Intelligence",
   "sidebar.seedCropGuide": "Seed & Crop Guide",
-  "sidebar.seasonAdvisor": "Season Advisor",
   "sidebar.weather": "Weather",
   "sidebar.diseaseDetection": "Disease Detection",
   "sidebar.soilAnalysis": "Soil Analysis",
@@ -120,17 +118,6 @@ export const en = {
   "weather.errorLoading": "Unable to load weather data.",
   "weather.sprayingTitle": "Spraying Recommendation",
   "weather.irrigationTitle": "Irrigation Advice",
-  
-  // Crop Module
-  "crop.title": "Crop Intelligence",
-  "crop.season": "Suitable Season",
-  "crop.soil": "Suitable Soil",
-  "crop.water": "Water Requirement",
-  "crop.duration": "Growth Duration",
-  "crop.whichCrop": "Which Crop Should I Grow?",
-  "crop.suitability": "Suitability",
-  "crop.searchPlaceholder": "Search crops...",
-  "crop.basedOnProfile": "*Based on your profile, location & season",
   
   // Disease Module
   "disease.title": "Disease Detection",
@@ -258,10 +245,6 @@ export const en = {
   "alerts.title": "Smart Alerts",
   "alerts.priority": "Priority",
   "alerts.subtitle": "Stay updated with important farming alerts and notifications.",
-  
-  // Season Advisor Module
-  "season.title": "Season Advisor",
-  "season.subtitle": "Get AI-powered seasonal farming recommendations.",
   
   // My Farm Module
   "farm.overview": "Farm Overview",

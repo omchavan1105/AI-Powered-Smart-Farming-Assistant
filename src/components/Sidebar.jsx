@@ -4,9 +4,7 @@ import { useLanguage } from '../context/LanguageContext';
 import { 
   Home, 
   Map, 
-  Sprout, 
   Wheat,
-  CalendarDays, 
   CloudSun, 
   ScanSearch, 
   TestTube, 
@@ -27,9 +25,7 @@ const Sidebar = ({ isOpen, onClose }) => {
   const navItems = [
     { to: "/dashboard", icon: <Home size={20} />, labelKey: "sidebar.dashboard" },
     { to: "/my-farm", icon: <Map size={20} />, labelKey: "sidebar.myFarm" },
-    { to: "/crop-intelligence", icon: <Sprout size={20} />, labelKey: "sidebar.cropIntelligence" },
     { to: "/seed-crop-guide", icon: <Wheat size={20} />, labelKey: "sidebar.seedCropGuide" },
-    { to: "/season-advisor", icon: <CalendarDays size={20} />, labelKey: "sidebar.seasonAdvisor" },
     { to: "/weather", icon: <CloudSun size={20} />, labelKey: "sidebar.weather" },
     { to: "/disease-detection", icon: <ScanSearch size={20} />, labelKey: "sidebar.diseaseDetection" },
     { to: "/soil-analysis", icon: <TestTube size={20} />, labelKey: "sidebar.soilAnalysis" },

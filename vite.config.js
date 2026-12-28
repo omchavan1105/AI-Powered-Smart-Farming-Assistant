@@ -6,68 +6,69 @@ export default defineConfig({
   plugins: [
     react(),
     VitePWA({
+      strategies: "injectManifest",
+      srcDir: "src",
+      filename: "sw.js",
       registerType: "autoUpdate",
-      includeAssets: ["favicon.ico", "apple-touch-icon.png", "masked-icon.svg"],
+      injectRegister: "auto",
+      includeAssets: [
+        "favicon.ico",
+        "favicon.svg",
+        "apple-touch-icon.png",
+        "offline.html",
+        "pwa-192x192.png",
+        "pwa-512x512.png",
+        "pwa-maskable-192x192.png",
+        "pwa-maskable-512x512.png",
+      ],
       manifest: {
-        name: "KrishiSetu — AI-Powered Smart Farming Assistant",
-        short_name: "KrishiSetu",
-        description: "AI-powered crop disease detection, weather advisory, soil health, and mandi prices for farmers.",
+        id: "/",
+        name: "AI Smart Farming Assistant",
+        short_name: "Smart Farming",
+        description:
+          "AI-powered crop disease detection, live weather advisory, soil analysis, seed & crop guide, and official AGMARKNET mandi prices.",
         theme_color: "#166534",
         background_color: "#f7fbf7",
         display: "standalone",
-        orientation: "portrait",
+        display_override: ["window-controls-overlay", "standalone"],
+        orientation: "any",
         start_url: "/",
+        scope: "/",
+        lang: "en",
+        categories: ["agriculture", "productivity", "utilities"],
         icons: [
           {
             src: "/pwa-192x192.png",
             sizes: "192x192",
-            type: "image/png"
-          },
-          {
-            src: "/pwa-512x512.png",
-            sizes: "512x512",
-            type: "image/png"
+            type: "image/png",
+            purpose: "any",
           },
           {
             src: "/pwa-512x512.png",
             sizes: "512x512",
             type: "image/png",
-            purpose: "any maskable"
-          }
-        ]
-      },
-      workbox: {
-        globPatterns: ["**/*.{js,css,html,ico,png,svg,json}"],
-        runtimeCaching: [
-          {
-            urlPattern: /^https:\/\/fonts\.googleapis\.com\/.*/i,
-            handler: "CacheFirst",
-            options: {
-              cacheName: "google-fonts-cache",
-              expiration: {
-                maxEntries: 10,
-                maxAgeSeconds: 60 * 60 * 24 * 365
-              },
-              cacheableResponse: {
-                statuses: [0, 200]
-              }
-            }
+            purpose: "any",
           },
           {
-            urlPattern: /^https:\/\/api\.open-meteo\.com\/.*/i,
-            handler: "NetworkFirst",
-            options: {
-              cacheName: "weather-cache",
-              networkTimeoutSeconds: 4,
-              expiration: {
-                maxEntries: 20,
-                maxAgeSeconds: 60 * 60 * 6
-              }
-            }
-          }
-        ]
-      }
-    })
+            src: "/pwa-maskable-192x192.png",
+            sizes: "192x192",
+            type: "image/png",
+            purpose: "maskable",
+          },
+          {
+            src: "/pwa-maskable-512x512.png",
+            sizes: "512x512",
+            type: "image/png",
+            purpose: "maskable",
+          },
+        ],
+      },
+      injectManifest: {
+        // Keep index.html out of static cache-first precache so navigation uses NetworkFirst -> /offline.html
+        globPatterns: ["**/*.{js,css,ico,png,svg,json}", "offline.html"],
+        globIgnores: ["**/index.html"],
+      },
+    }),
   ],
   build: {
     rollupOptions: {
@@ -75,9 +76,9 @@ export default defineConfig({
         manualChunks: {
           "react-vendor": ["react", "react-dom", "react-router-dom"],
           "supabase-vendor": ["@supabase/supabase-js"],
-          "icons-vendor": ["lucide-react"]
-        }
-      }
-    }
-  }
+          "icons-vendor": ["lucide-react"],
+        },
+      },
+    },
+  },
 });
