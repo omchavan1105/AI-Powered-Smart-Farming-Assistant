@@ -15,6 +15,7 @@ In **Supabase Dashboard → Project Settings → Edge Functions → Secrets**, c
 - `GEMINI_API_KEY` (verified active on project `rbuunemjpktcggobyyit`)
 - `OPENWEATHER_API_KEY` (verified active on project `rbuunemjpktcggobyyit`)
 - `DATA_GOV_IN_API_KEY` (required for live AGMARKNET mandi arrivals via `get_market_prices`; obtain free from `https://data.gov.in`)
+- `MYSCHEME_API_KEY` (optional for live `api.myscheme.gov.in` All-India citizen scheme search via `get_government_schemes`; works cleanly alongside public live `data.gov.in` OGD catalog & verified All-India DB baseline)
 
 ```bash
 npx supabase secrets set GEMINI_API_KEY="PASTE_YOUR_GEMINI_KEY_HERE"
@@ -36,5 +37,6 @@ npx supabase functions deploy gemini_live_token
 npx supabase functions deploy satbara_ocr
 npx supabase functions deploy weather_api
 npx supabase functions deploy get_market_prices
+npx supabase functions deploy get_government_schemes
 npx supabase functions deploy disease_analyze
 ```
