@@ -340,12 +340,12 @@ export const diseaseService = {
       }
     };
 
-    const pingTimeout = IS_LOCAL_AI_URL ? 2500 : 15000;
+    const pingTimeout = IS_LOCAL_AI_URL ? 15000 : 15000;
     const first = await attemptPing(pingTimeout);
     if (first) {
       classifierStatus = first;
-    } else if (!IS_LOCAL_AI_URL) {
-      const retry = await attemptPing(25000);
+    } else {
+      const retry = await attemptPing(IS_LOCAL_AI_URL ? 20000 : 25000);
       if (retry) classifierStatus = retry;
     }
 

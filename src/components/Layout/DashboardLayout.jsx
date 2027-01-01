@@ -57,7 +57,7 @@ const DashboardLayout = ({ children }) => {
       </div>
 
       {/* Main Content Area */}
-      <main style={{ flex: 1, marginLeft: '260px', padding: '30px', maxWidth: '1200px' }} className="main-content">
+      <main style={{ flex: 1, minWidth: 0, boxSizing: 'border-box', marginLeft: '260px', padding: '30px', maxWidth: '1200px' }} className="main-content">
         {children}
       </main>
 
